@@ -1,0 +1,54 @@
+# Xiaomi Compose deployment
+
+Status: Windows/Linux fixture validation and isolated recovery passed on 2026-11-28; browser trust/import and 24-hour observation remain separate acceptance items.
+
+Source baseline: `4582d64` (main, backup documentation committed and pushed). Work on `feature/xiaomi-compose`; the Windows repository, production and test instances are separate and must not be overwritten.
+
+## Runtime and isolation
+
+The image combines official Node 24.14.1 and Python 3.12.15 Debian images, pinned by digest. Existing npm locks are preserved. `requirements-linux.txt` and `python-constraints.txt` retain the inspected Windows dependency versions; the constrained Linux image built successfully.
+
+One application container runs the existing Node API and Vite preview. Its launcher terminates both children if either fails. Docker init forwards signals and reaps descendants. The API remains on container loopback; only the HTTPS frontend is published. Existing remote access authentication and same-origin checks remain enabled. Desktop startup and default HTTP behavior are unchanged.
+
+No CLI login directories, Docker socket, host runtime or Windows private configurations are mounted. Initial validation has no model credentials, scheduler off, and fictional data only. An API-based AI configuration or separately approved container CLI setup is needed for AI acceptance; host CLI login does not transfer automatically.
+
+Instance paths are `/instance/data`, `/instance/config/user.json`, and `/instance/browser-backups`. `config/access.token`, `server.crt`, and `server.key` must be provisioned in advance. The entrypoint refuses missing paths and never initializes a production instance. Instance root must own all mutable files as UID/GID 1000. The filesystem is read-only except for the instance mount and `/tmp`. Logs rotate at 3 x 10 MB.
+
+## Validation instance
+
+`sh deploy/provision.sh <new-instance-id>` only creates a NEW `/data/docker/bbtrading/<new-instance-id>` and sibling `<new-instance-id>-ca`. It refuses existing targets, checks `/data` is mounted, and generates a private CA outside the application mount. No existing configuration is overwritten. The CA private key must never leave the server or be mounted into the application. The initial validation fixture predates this generalized provisioner and retains its original `validation-ca-20261128` authority path.
+
+Build a versioned image from the isolated source directory:
+
+```sh
+docker build --network=host --build-arg HTTP_PROXY=http://127.0.0.1:7890 --build-arg HTTPS_PROXY=http://127.0.0.1:7890 -t bbtrading:4582d64-validation .
+```
+
+The proxy arguments apply to build commands only. Image resolution uses Docker's existing network configuration; do not silently restart Docker or rewrite Mihomo to fix a failed pull. Source archives must exclude credentials, instance state, dependencies and `.git`; use explicit tracked/candidate files.
+
+Invoke Compose with a protected environment file specifying `BBTRADING_IMAGE`, `BBTRADING_INSTANCE_DIR`, `BBTRADING_PUBLIC_URL`, `BBTRADING_BIND_IP`, `BBTRADING_HOST_PORT` and `BBTRADING_SCHEDULER=off`. Validate with `docker compose --env-file validation.env -f compose.yaml config --quiet` (never display the expanded configuration). Start with a distinct Compose project name for validation. The default host binding is loopback and port 15932. LAN publishing must bind only 192.168.5.13.
+
+HTTPS client trust is separate from container health. Trust only the intended public CA certificate on each client after checking its fingerprint; never disable browser security. Existing browser IndexedDB and localStorage are origin-specific. A new server URL does not migrate them or provide cross-device synchronization. Use application-level exports/imports after protecting the destination browser; never copy an entire browser profile.
+
+## Acceptance and cutover
+
+1. Windows typechecks, build and targeted existing tests; repeat the same checks in Linux using only fixtures.
+2. Verify HTTPS authentication, root HTML, proxied health, origin rejection, and no host API port publishing.
+3. Exercise a fictional watch list and browser backup export; restart the application, verify persistence, then exercise process failure recovery. Never connect validation to Windows production data.
+4. Verify required public data sources without model calls; validate AI only after a configuration choice and credentials are available, without silently changing models.
+5. Before copying live files, define a consistent read point and pause only the approved writer. Back up source data and private configuration separately; retain original Windows data. Restore to a NEW server directory and verify its hashes before startup. Browser import is an independent step.
+6. Record actual image ID, source revision, npm lock digests, Python installed versions and data snapshot ID. The inspected Windows active manifest lacks a source revision, so HEAD alone is not its deployment identity.
+7. Establish application backups, check retention and an isolated restoration, then run and observe 24 hours before claiming continuous-operation acceptance. Portainer backups do not back up BBTrading.
+
+## Rollback
+
+Validation can be stopped with its explicit Compose project without changing Windows. Never use `down -v`, prune, broad deletion or host service restarts. Preserve the image and new instance directories for diagnosis. Production image rollback requires a compatible matching data snapshot; reverting a Git commit is not a data rollback. No cleanup of old backups is part of this change.
+
+## Recorded validation
+
+- Windows: frontend/backend typechecks and frontend build passed; 47 existing Node fixture tests and 11 Python tests passed. Worktree tests explicitly use `BBTRADING_TEST_PYTHON` and `PYTHONPATH` instead of assuming an adjacent environment.
+- Linux: constrained image built, same 47 Node and 11 Python tests passed as UID/GID 1000. Test-only Vite cache locations use temporary mounts; runtime uses Vite's runner config loader without writing to the application image.
+- Synthetic instance: HTTPS with trusted test CA, login cookie security, unauthenticated rejection, same-origin protection, self-selected data persistence and browser export passed.
+- Recovery: stopped-instance archive checksum, all seven restored instance files, a separate restored container, graceful stop/start and forced launcher failure/restart passed. No Windows production data was used in these tests.
+- No real AI calls or browser-profile overwrite occurred. The user chose to configure AI after deployment. Existing remote mode intentionally locks background newspaper model changes; browser investment AI settings are a separate mechanism.
+- Full browser interactions, live data-source acceptance, notification delivery and 24-hour observation must not be inferred from these fixture results.

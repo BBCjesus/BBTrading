@@ -1,0 +1,16 @@
+.git
+**/node_modules
+**/dist
+**/.venv
+**/__pycache__
+**/.local
+**/.env
+**/.env.*
+**/*.token
+**/*.key
+**/*.pem
+**/auth.json
+production
+test-environment
+protected-backups
+reports

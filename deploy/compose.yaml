@@ -1,0 +1,40 @@
+name: bbtrading
+services:
+  app:
+    image: ${BBTRADING_IMAGE:?Set an immutable tested image tag}
+    init: true
+    user: "1000:1000"
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    stop_grace_period: 30s
+    ports:
+      - "${BBTRADING_BIND_IP:-127.0.0.1}:${BBTRADING_HOST_PORT:-15932}:5931"
+    environment:
+      BBTRADING_INSTANCE_ROOT: /instance
+      BBTRADING_DATA_ROOT: /instance/data
+      BBTRADING_USER_CONFIG: /instance/config/user.json
+      BBTRADING_BROWSER_BACKUP_ROOT: /instance/browser-backups
+      BBTRADING_PYTHON: /usr/local/bin/python
+      BBTRADING_UI_PORT: "5931"
+      BBTRADING_API_PORT: "8766"
+      BBTRADING_SCHEDULER: ${BBTRADING_SCHEDULER:-off}
+      BBTRADING_REMOTE: "1"
+      BBTRADING_PUBLIC_URL: ${BBTRADING_PUBLIC_URL:?Set the HTTPS browser origin}
+      BBTRADING_TLS_CERT_FILE: /instance/config/server.crt
+      BBTRADING_TLS_KEY_FILE: /instance/config/server.key
+      TZ: Asia/Shanghai
+    volumes:
+      - type: bind
+        source: ${BBTRADING_INSTANCE_DIR:?Set an existing isolated instance directory}
+        target: /instance
+        bind:
+          create_host_path: false
+    tmpfs:
+      - /tmp:uid=1000,gid=1000,mode=1777
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

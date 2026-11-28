@@ -8,6 +8,8 @@
 
 ## 当前架构与边界
 
+- 小米 Compose 部署适配位于 `deploy/` 和根 Dockerfile，详见 `deploy/README.md`。Windows 默认入口和 HTTP 行为不变；TLS 仅在显式设置证书路径时启用。容器不挂载主机 CLI 登录；浏览器投研 AI 与后台出刊 AI 的配置边界仍独立。双平台 fixture 验证不能代替真实浏览器导入、AI 联调或 24 小时运行验收。
+
 - 核心是行情、资讯、投研、AI。前端入口 `frontend/src/main.tsx`，路由 `frontend/src/verticals/finance/liteRouter.tsx`；后端入口 `backend/src/api.ts`。
 - React/TypeScript/Vite 前端，本机 Node/TypeScript API，Python 按需子进程；不引入无需求的数据库、微服务、常驻服务或公网能力。
 - repository 是唯一源码；production/app 是发布载荷，不日常修改或反向覆盖源码。production/config、data、.browser-backups、runtime、.venv、logs、releases 各自独立。

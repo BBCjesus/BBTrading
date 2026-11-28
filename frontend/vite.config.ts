@@ -15,6 +15,11 @@ const lan = process.env.BBTRADING_LAN === "1";
 // 每个请求都要过访问口令(见 remote-access.ts)。不把开发服务器直接暴露到公网。
 const remote = process.env.BBTRADING_REMOTE === "1";
 const remoteGate = remote ? remoteAccessMiddlewares(process.env.BBTRADING_ACCESS_TOKEN, { publicUrl: process.env.BBTRADING_PUBLIC_URL || null }) : [];
+// Optional deployment TLS; desktop instances retain their existing HTTP behavior.
+const tlsCert = process.env.BBTRADING_TLS_CERT_FILE;
+const tlsKey = process.env.BBTRADING_TLS_KEY_FILE;
+if (Boolean(tlsCert) !== Boolean(tlsKey)) throw new Error("TLS certificate and key must be configured together");
+const https = tlsCert && tlsKey ? { cert: fs.readFileSync(tlsCert), key: fs.readFileSync(tlsKey) } : undefined;
 
 /** 启动器选好的端口经环境变量传进来（见 backend/src/startup_ports.ts）；没给就用默认 5930 / 8765 */
 function envPort(name: string, fallback: number): number {
@@ -116,6 +121,7 @@ export default defineConfig({
   },
   // 远程访问模式(startup.ts 先 vite build 再 vite preview)和打包好的页面(--prebuilt / 免安装包)用。
   preview: {
+    https,
     host: remote ? "0.0.0.0" : "127.0.0.1",
     port: uiPort,
     strictPort: true,
