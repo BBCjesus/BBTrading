@@ -50,6 +50,8 @@ Validation can be stopped with its explicit Compose project without changing Win
 
 ## Recorded validation
 
+Source archives are extracted into private host directories. The image COPY explicitly owns source files as UID/GID 1000, and entrypoint syntax/readability is checked after switching to that user. This avoids inheriting root-owned 0700 directories from a restrictive host umask.
+
 - Windows: frontend/backend typechecks and frontend build passed; 47 existing Node fixture tests and 11 Python tests passed. Worktree tests explicitly use `BBTRADING_TEST_PYTHON` and `PYTHONPATH` instead of assuming an adjacent environment.
 - Linux: constrained image built, same 47 Node and 11 Python tests passed as UID/GID 1000. Test-only Vite cache locations use temporary mounts; runtime uses Vite's runner config loader without writing to the application image.
 - Synthetic instance: HTTPS with trusted test CA, login cookie security, unauthenticated rejection, same-origin protection, self-selected data persistence and browser export passed.

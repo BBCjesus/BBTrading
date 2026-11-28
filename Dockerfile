@@ -11,11 +11,12 @@ RUN npm ci --prefix backend --ignore-scripts --no-audit --no-fund && npm ci --pr
 COPY deploy/requirements-linux.txt deploy/requirements-linux.txt
 COPY deploy/python-constraints.txt deploy/python-constraints.txt
 RUN python -m pip install --no-cache-dir -c deploy/python-constraints.txt -r deploy/requirements-linux.txt
-COPY . .
+COPY --chown=1000:1000 . .
 RUN node scripts/check-node.mjs && npm run typecheck --prefix backend && npm run build --prefix frontend
 RUN groupadd --gid 1000 bbtrading && useradd --uid 1000 --gid 1000 --create-home bbtrading
 ENV HOME=/instance/runtime-home
 USER 1000:1000
+RUN node --check deploy/start.mjs && node --check deploy/healthcheck.mjs
 EXPOSE 5931
 HEALTHCHECK --interval=30s --timeout=8s --start-period=45s --retries=3 CMD ["node", "deploy/healthcheck.mjs"]
 CMD ["node", "deploy/start.mjs"]
