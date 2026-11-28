@@ -50,6 +50,16 @@ Validation can be stopped with its explicit Compose project without changing Win
 
 ## Recorded validation
 
+Current deployment (2026-11-28): runtime source `b977cbe`, `bbtrading:b977cbe`, HTTPS `192.168.5.13:5931`, instance `/data/docker/bbtrading/production-20261128`. Documentation commits after this runtime revision do not imply rebuilding the image. Windows main remains `4582d64`; the deployment branch is separate and main was not merged or switched.
+
+Protected application backup runs at 03:45 Asia/Shanghai, briefly stopping only this app (about 15 seconds measured). Kuma 2.5.12 is private on host loopback 3001, with authenticated host health pushes and HTTPS access-gate monitors; it does not receive the business access token. Kuma uses a consistent SQLite backup at 04:00. Both initial backups and independent restoration checks passed; first daily timer receipts remain pending. External notifications are deferred by the user.
+
+Windows `BBTrading-Xiaomi-Pull-Daily` pulls sanitized business exports at 20:15 to `H:/backup/xiaomi-bbtrading`; initial archive verification covered 2773 members and a real Task Scheduler run returned 0. It needs the Lenovo user logged in, AC power and network, with missed starts allowed and no wake. This business copy excludes private server configuration/certificate keys; disaster rebuild requires reprovisioning those. No historical backup pruning was enabled.
+
+Observation began at 2026-11-28 23:12:34 Asia/Shanghai. A 24-hour review is due no earlier than 2026-11-29 23:12:34 and must distinguish planned backup maintenance from unexpected failures. Browser import and real AI calls are not accepted by fixture tests. Existing Windows and server instances keep separate data.
+
+The original failed experimental image is not a rollback baseline. `production.env.before-image-owner-fix` is diagnostic only; use the first healthy Linux baseline `b977cbe`, a verified restore to a new directory, or the preserved Windows instance with its original data. Do not silently merge divergent business data.
+
 Source archives are extracted into private host directories. The image COPY explicitly owns source files as UID/GID 1000, and entrypoint syntax/readability is checked after switching to that user. This avoids inheriting root-owned 0700 directories from a restrictive host umask.
 
 - Windows: frontend/backend typechecks and frontend build passed; 47 existing Node fixture tests and 11 Python tests passed. Worktree tests explicitly use `BBTRADING_TEST_PYTHON` and `PYTHONPATH` instead of assuming an adjacent environment.

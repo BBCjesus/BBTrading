@@ -21,7 +21,7 @@
 
 ## Git、开发与发布
 
-- 当前只有 main（稳定基线）及 origin/main；远端为私有仓库 BBCjesus/BBTrading。按任务需要用 feature/*，没有强制 develop；分支不等于运行实例。
+- main 为 Windows 稳定基线；小米适配使用独立 feature/xiaomi-compose 分支和工作目录。远端为私有仓库 BBCjesus/BBTrading。没有强制 develop；分支不等于运行实例。
 - 独立历史根提交为 1bbb2c5ada7631b18ea921f755e922bf24fc49a3。保留历史，不强推、不 reset --hard、不覆盖未提交成果。不改全局身份/认证掩盖权限问题。
 - 提交前查实际状态与差异，仅暂存审查过的具体文件。提交、推送按本次授权范围执行，不能把过去一次上传授权延伸为以后自动上传。
 - 测试使用明确的隔离配置和虚构数据，不连接 production/data，不真实调用付费模型。小改动定向验证；跨模块按影响扩大范围，不反复全量巡检。
@@ -44,6 +44,14 @@
 
 
 ## 备份接手补充（2026-11-28）
+
+小米部署补充：运行代码基线 b977cbe，镜像 bbtrading:b977cbe，实际以 /srv/docker/apps/bbtrading/release.json 和容器镜像为准，后续文档提交不代表已重建镜像。配置在 /srv/docker/apps/bbtrading，实例 /data/docker/bbtrading/production-20261128，入口 https://192.168.5.13:5931；API 不发布至主机。Docker/cron 开机启用，用户1000，独立可写 HOME，代码只读。Windows 原实例和数据继续保留，各来源不自动同步。
+
+已通过双平台47项Node和11项Python fixture、HTTPS/访问保护、持久化、故障恢复及2783文件真实备份隔离恢复。AI按用户决定后配；后台出刊模型仍受原远程模式锁定，不为部署放宽权限。浏览器新来源导入和24小时观察尚未验收；观察起点2026-11-28 23:12:34北京时间，需区分计划维护和异常。
+
+新应用03:45一致性备份会短暂停服（本轮约15秒），Kuma 04:00使用SQLite backup API；两项首次手动备份已验证，真实每日自动触发回执待查。应用副本在/data/backup/bbtrading，Kuma在/data/backup/uptime-kuma。Windows新增独立BBTrading-Xiaomi-Pull-Daily每日20:15拉取经校验业务包至H:/backup/xiaomi-bbtrading，任务试跑返回0；需用户登录、交流电和网络，不唤醒。服务器私密配置/证书私钥不进入此异机业务包，盘损恢复需重建配置。未改现有两项目备份，不自动清理旧批次。
+
+Kuma 2.5.12仅127.0.0.1:3001，通过SSH隧道使用，两项监控已UP，外部通知用户暂缓；不挂载Docker socket或业务访问口令。交接明细在Windows工作区小米工作站/bbtrading-deployment-20261128/environment-report.json。首次健康Linux版本是b977cbe；旧实验镜像及production.env.before-image-owner-fix仅作诊断，不当作可用回滚目标。
 
 外部备份现已归档production及唯一repository；BBTrading另保留现役发布清单。本轮本机完整备份和隔离文件/数据库恢复验证完成，未上传，下一异机批次待现有日任务2026-11-29 20:00执行并核验。报告：工程根 reports/backup-review-20261128-201119-9fd4c6f3/local-backup-verification.json。保留现有日期结构和轮换，不创建legion-baselines、不自动删除历史或覆盖正式数据。
 
