@@ -11,3 +11,9 @@
 开发与验证见 [DEVELOPMENT](docs/DEVELOPMENT.md)，工程边界见 [ARCHITECTURE](docs/ARCHITECTURE.md)，运行与发布见 [DEPLOYMENT](docs/DEPLOYMENT.md)，保护与恢复见 [BACKUP](docs/BACKUP.md)。第三方许可见 LICENSE 与 THIRD_PARTY_NOTICES.md。
 
 源码以独立 Git 历史管理，依赖版本保持不变。Git 不部署正式实例；远端配置与同步状态以实际 Git 输出为准。
+
+## 维护入口
+
+完整阅读顺序见 [维护文档](docs/README.md)，直接操作见 [常用命令](docs/COMMANDS.md)，换盘或换电脑见 [项目迁移](docs/MIGRATION.md)。后续 AI 先读根目录 [AGENTS.md](AGENTS.md)。
+
+私有源码仓库：[BBCjesus/BBTrading](https://github.com/BBCjesus/BBTrading)。当前使用 main；分支、运行实例和业务备份相互独立。
