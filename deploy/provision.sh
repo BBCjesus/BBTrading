@@ -12,7 +12,7 @@ if [ -e "$instance" ] || [ -e "$authority" ]; then
 fi
 [ "$(id -u)" = 1000 ] && [ "$(id -g)" = 1000 ]
 [ "$(findmnt -n -o TARGET -T /data)" = /data ]
-mkdir -p "$instance/config" "$instance/data" "$instance/browser-backups" "$authority"
+mkdir -p "$instance/config" "$instance/data" "$instance/browser-backups" "$instance/runtime-home" "$authority"
 printf '{}\n' > "$instance/config/user.json"
 openssl rand -hex 32 > "$instance/config/access.token"
 openssl req -x509 -newkey rsa:3072 -sha256 -nodes -days 3650 \

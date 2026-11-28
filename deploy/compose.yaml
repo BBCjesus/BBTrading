@@ -12,6 +12,7 @@ services:
     ports:
       - "${BBTRADING_BIND_IP:-127.0.0.1}:${BBTRADING_HOST_PORT:-15932}:5931"
     environment:
+      HOME: /instance/runtime-home
       BBTRADING_INSTANCE_ROOT: /instance
       BBTRADING_DATA_ROOT: /instance/data
       BBTRADING_USER_CONFIG: /instance/config/user.json

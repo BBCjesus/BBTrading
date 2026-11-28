@@ -14,7 +14,7 @@ RUN python -m pip install --no-cache-dir -c deploy/python-constraints.txt -r dep
 COPY . .
 RUN node scripts/check-node.mjs && npm run typecheck --prefix backend && npm run build --prefix frontend
 RUN groupadd --gid 1000 bbtrading && useradd --uid 1000 --gid 1000 --create-home bbtrading
-ENV HOME=/home/bbtrading
+ENV HOME=/instance/runtime-home
 USER 1000:1000
 EXPOSE 5931
 HEALTHCHECK --interval=30s --timeout=8s --start-period=45s --retries=3 CMD ["node", "deploy/healthcheck.mjs"]

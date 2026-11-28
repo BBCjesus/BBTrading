@@ -16,6 +16,8 @@ Instance paths are `/instance/data`, `/instance/config/user.json`, and `/instanc
 
 ## Validation instance
 
+`HOME=/instance/runtime-home` is an isolated mutable home for dependencies such as mootdx that create configuration during import. It is persisted with the instance, without mounting any host home or CLI login. Keep this override when using a read-only application filesystem.
+
 `sh deploy/provision.sh <new-instance-id>` only creates a NEW `/data/docker/bbtrading/<new-instance-id>` and sibling `<new-instance-id>-ca`. It refuses existing targets, checks `/data` is mounted, and generates a private CA outside the application mount. No existing configuration is overwritten. The CA private key must never leave the server or be mounted into the application. The initial validation fixture predates this generalized provisioner and retains its original `validation-ca-20261128` authority path.
 
 Build a versioned image from the isolated source directory:
@@ -41,6 +43,8 @@ HTTPS client trust is separate from container health. Trust only the intended pu
 7. Establish application backups, check retention and an isolated restoration, then run and observe 24 hours before claiming continuous-operation acceptance. Portainer backups do not back up BBTrading.
 
 ## Rollback
+
+`deploy/backup.sh` creates consistent local backups under `/data/backup/bbtrading/<date>/<batch>` using a single lock. If the app is running, it stops only this Compose app for the snapshot and restarts it with a health check via an exit trap. Archives include the instance and its CA, so they are private, mode 600 inside mode 700 directories. Every archived file is hashed; a COMPLETE marker is written only after full archive validation. It never prunes, uploads credentials or changes existing backup jobs. A stopped app is not started by backup. An existing user cron facility can schedule it at 03:45 Asia/Shanghai without sudo or enabling user linger. Before editing cron, preserve its exact prior contents privately and append only a unique BBTrading block.
 
 Validation can be stopped with its explicit Compose project without changing Windows. Never use `down -v`, prune, broad deletion or host service restarts. Preserve the image and new instance directories for diagnosis. Production image rollback requires a compatible matching data snapshot; reverting a Git commit is not a data rollback. No cleanup of old backups is part of this change.
 
