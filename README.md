@@ -17,3 +17,9 @@
 完整阅读顺序见 [维护文档](docs/README.md)，直接操作见 [常用命令](docs/COMMANDS.md)，换盘或换电脑见 [项目迁移](docs/MIGRATION.md)。后续 AI 先读根目录 [AGENTS.md](AGENTS.md)。
 
 私有源码仓库：[BBCjesus/BBTrading](https://github.com/BBCjesus/BBTrading)。当前使用 main；分支、运行实例和业务备份相互独立。
+
+
+备份复核（2026-11-28）：外部采集包含production与repository；本轮新增本机完整备份并做隔离文件/数据库验证，未上传。下一异机批次待现有日任务执行后核验，私密配置独立保护仍有缺口。详见docs/BACKUP.md的迁移后备份复核；不新建长期基线目录、不自动清理历史。
+
+
+项目备份现行策略（2026-11-28）：每天20:00北京时间，小米保留14次成功批次；项目任务名称Legion-Xiaomi-Projects-Daily，实际触发器Daily，旧Weekly任务已移除。WSL月度/2次不变。此次未触发上传或历史删除，改动及回滚记录见当前工作区backup-daily-20261128。
