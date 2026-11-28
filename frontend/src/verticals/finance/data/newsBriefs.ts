@@ -1,0 +1,138 @@
+import type { NewsItem } from "@/lib/newsHub";
+
+// 精选当日要闻。时报已经报道的事件也可收录。
+export const newsBriefs: NewsItem[] = [
+  {
+    id: "mofcom-2026-11-09",
+    title: "商务部延长暂停对 11 家美国实体的相关措施",
+    body: "11 月 10 日起继续暂停实施两个月。午间披露的对美部分加征关税延期是另一项措施。",
+    time: "2026-11-09T16:00:00+08:00",
+    source: "商务部",
+    url: "https://www.mofcom.gov.cn/syxwfb/art/2026/art_3acaf2afeea14e19ad15ff771c541d4e.html",
+    kind: "flash",
+    symbol: "",
+    important: true
+  },
+  {
+    id: "cn-close-2026-11-09",
+    title: "A 股午后走弱，沪指收涨、创业板翻绿",
+    body: "沪指涨 0.32%，深成指与创业板指均跌 0.27%。全市场逾 3,100 只个股下跌。",
+    time: "2026-11-09T15:13:41+08:00",
+    source: "金融界收评",
+    url: "https://www.fx168news.com/article/1113701",
+    kind: "flash",
+    symbol: "",
+    important: true
+  },
+  {
+    id: "cn-cpi-2026-10",
+    title: "中国 10 月 CPI 同比涨 0.7%，PPI 涨 5.7%",
+    body: "CPI 环比持平，PPI 环比涨 0.7%，消费端和生产端价格走势分化。",
+    time: "2026-11-09T09:30:00+08:00",
+    source: "国家统计局",
+    url: "https://www.stats.gov.cn/sj/sjjd/202611/t20261109_1965796.html",
+    kind: "flash",
+    symbol: "",
+    important: true
+  },
+  {
+    id: "nvda-review-2026-11-09",
+    title: "英伟达董事会启动调查，股价夜盘跌逾 3%",
+    body: "财联社报道，黄仁勋承认婚外情后，英伟达董事会启动调查。",
+    time: "2026-11-09T09:00:00+08:00",
+    source: "财联社",
+    url: "https://news.sina.com.cn/w/2026-11-09/doc-iniyauwh6684619.shtml",
+    kind: "flash",
+    symbol: "",
+    important: true
+  },
+  {
+    id: "hormuz-2026-11-09",
+    title: "伊朗外交部重申霍尔木兹海峡重开方案",
+    body: "伊方重申美方先履约、海峡随后恢复通航的既有两日方案。",
+    time: "2026-11-09T15:59:00+08:00",
+    source: "财联社转央视国际时讯",
+    url: "https://m.cls.cn/telegraph?id=1233295",
+    kind: "flash",
+    symbol: "",
+    important: false
+  },
+  {
+    id: "eu-freight-2026-11-09",
+    title: "上海出口集装箱欧洲航线结算运价指数下跌",
+    body: "上海航运交易所数据显示，指数报 2,198.66 点，较上期跌 4.6%。",
+    time: "2026-11-09T15:06:00+08:00",
+    source: "财联社",
+    url: "https://m.cls.cn/telegraph?id=1233295",
+    kind: "flash",
+    symbol: "",
+    important: false
+  },
+  {
+    id: "nev-2026-10",
+    title: "10 月新能源乘用车内销同比下降，出口增长",
+    body: "乘联分会公布，10 月新能源乘用车零售 110.9 万辆，同比下降 13.7%，出口 58.2 万辆，同比增长 144.7%。",
+    time: "2026-11-09T13:14:32+08:00",
+    source: "每日经济新闻引乘联分会",
+    url: "https://www.nbd.com.cn/articles/2026-11-09/4642174.html",
+    kind: "flash",
+    symbol: "",
+    important: false
+  },
+  {
+    id: "tariffs-2026-11-09",
+    title: "对美部分加征关税延续暂停两个月",
+    body: "11 月 10 日 13:01 起，继续暂停 24% 的对美加征关税税率，保留 10% 的加征税率。",
+    time: "2026-11-09T12:04:00+08:00",
+    source: "财联社午间新闻精选",
+    url: "https://finance.eastmoney.com/a/202611093926106230.html",
+    kind: "flash",
+    symbol: "",
+    important: false
+  },
+
+  {
+    id: "jin10-1de2b5643791f8eaffe26478",
+    title: "现货黄金日内涨超 1%",
+    body: "金十报道，亚洲时段黄金走强。市场关注美国通胀数据及美联储官员讲话。",
+    time: "2026-11-09T11:17:19+08:00",
+    source: "金十数据",
+    url: "https://flash.jin10.com/detail/20261109111719196800",
+    kind: "flash",
+    symbol: "",
+    important: false,
+  },
+  {
+    id: "jin10-a978aaa6077cff1cb4987faf",
+    title: "深交所 ETF 连续 19 个交易日净流入",
+    body: "10 月 13 日至 11 月 6 日，深交所 ETF 合计净流入 1,418.49 亿元。",
+    time: "2026-11-09T11:20:59+08:00",
+    source: "金十数据",
+    url: "https://flash.jin10.com/detail/20261109112059218800",
+    kind: "flash",
+    symbol: "",
+    important: false,
+  },
+  {
+    id: "jin10-154ddf53ca2b2654a57ccf72",
+    title: "国内期货午间分化，碳酸锂跌超 3%",
+    body: "早盘收盘时，沥青跌超 2%，铂和合成橡胶涨超 2%。",
+    time: "2026-11-09T11:30:36+08:00",
+    source: "金十数据",
+    url: "https://flash.jin10.com/detail/20261109113036744800",
+    kind: "flash",
+    symbol: "",
+    important: false,
+  },
+  {
+    id: "jin10-97aa7640e860d7bf0dcb4396",
+    title: "离岸人民币两周拆息降至 9 月 23 日以来低点",
+    body: "离岸人民币主要期限拆息多数下跌，两周期 CNH HIBOR 降至 1.41849%。",
+    time: "2026-11-09T11:30:28+08:00",
+    source: "金十数据",
+    url: "https://flash.jin10.com/detail/20261109113028259800",
+    kind: "flash",
+    symbol: "",
+    important: false,
+  },
+];

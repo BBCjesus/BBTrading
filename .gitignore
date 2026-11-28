@@ -1,0 +1,41 @@
+# Local private state and generated environments are never source.
+.local/
+.runtime/
+.venv/
+runtime/
+node_modules/
+dist/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+*.log
+*.db
+*.db-*
+*.sqlite*
+*.token
+*.key
+*.pem
+.env
+.env.*
+!.env.example
+.browser-backups/
+.DS_Store
+
+# Local credential stores and private key containers
+.npmrc
+.pypirc
+auth.json
+credentials.json
+*.p12
+*.pfx
+id_rsa
+id_ed25519
+
+# Instance state and engineering evidence must remain outside source control
+/production/
+/test-environment/
+/protected-backups/
+/reports/

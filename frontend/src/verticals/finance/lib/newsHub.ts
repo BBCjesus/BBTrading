@@ -1,0 +1,10 @@
+export type NewsItem={id:string;title:string;body:string;time:string;source:string;url:string;kind:string;important:boolean;symbol:string;country?:string;actual?:string|number|null;forecast?:string|number|null;previous?:string|number|null;revised?:string|number|null;unit?:string;period?:string;importance?:number};
+export type NewsData={items:NewsItem[];sources:{source:string;ok:boolean;count?:number;message?:string}[];note:string;fetched_at:number;paused?:boolean};
+export type NewsWatch={symbol:string;name:string;kind:string};
+export const beijingDay=(now=new Date())=>new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Shanghai",year:"numeric",month:"2-digit",day:"2-digit"}).format(now);
+export const newsTime=(s:string)=>{if(/^\d{4}-\d{2}-\d{2}$/.test(s))return s.replaceAll("-","/");const date=new Date(s);return Number.isFinite(+date)?date.toLocaleString("zh-CN",{timeZone:"Asia/Shanghai",hour12:false}):s||"时间未提供";};
+export function newsUrl(value:string):string{try{const url=new URL(value);return ["https:","http:"].includes(url.protocol)?url.href:"";}catch{return "";}}
+export const TOPICS=[{id:"geopolitics",name:"国际局势",terms:/战争|伊朗|以色列|俄乌|停火|军事|中东|谈判|制裁/},{id:"rates",name:"央行与利率",terms:/美联储|央行|降息|加息|利率|鲍威尔|通胀|非农/},{id:"policy",name:"政策与选举",terms:/选举|总统|关税|政策|国务院|财政|民主党|共和党|特朗普/},{id:"tech",name:"科技与产业",terms:/英伟达|芯片|人工智能|半导体|马斯克|特斯拉|机器人/},{id:"commodities",name:"能源与贵金属",terms:/原油|石油|黄金|白银|天然气|OPEC/}];
+export function eventGroups(items:NewsItem[]){return TOPICS.map(topic=>({...topic,items:items.filter(i=>topic.terms.test(i.title+" "+i.body))})).filter(t=>t.items.length);}
+export function filterNews(items:NewsItem[],query:string,important:boolean){const key=query.trim().toLowerCase();return items.filter(i=>(!important||i.important)&&(!key||`${i.title} ${i.body} ${i.symbol} ${i.source} ${i.country||""}`.toLowerCase().includes(key)));}
+export function upcomingNews(items:NewsItem[],now=Date.now()){return items.filter(i=>Date.parse(i.time)>=now).sort((a,b)=>Date.parse(a.time)-Date.parse(b.time));}

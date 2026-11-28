@@ -1,0 +1,13 @@
+# BBTrading
+
+个人投研工作台：行情与自选、资讯与报纸、决策卡、研究记录及明确选择的 AI 接入。
+
+本机工程根为 `H:/Engineering/BBTrading`。`repository` 是唯一开发源码；日常使用运行 `production/启动BBTrading.cmd`。正式地址为 `http://127.0.0.1:5931`，API 只监听本机 `8766`。源码修改不会自动发布到正式实例。
+
+前端在 `frontend`，本机研究服务在 `backend`；`research` 保存研究方法及运行所需技能资源；计算、回测、数据源和模型模板各有明确目录。版本由 `backend/package.json` 提供，当前独立工程基线为 1.0.0。
+
+真实配置、令牌、业务数据、浏览器导出、环境与日志都位于源码树外。决策卡仍在浏览器 IndexedDB 中；Git 和服务器业务文件都不能替代浏览器备份。浏览器模型凭据保留在原浏览器本地存储，不进入业务导出。
+
+开发与验证见 [DEVELOPMENT](docs/DEVELOPMENT.md)，工程边界见 [ARCHITECTURE](docs/ARCHITECTURE.md)，运行与发布见 [DEPLOYMENT](docs/DEPLOYMENT.md)，保护与恢复见 [BACKUP](docs/BACKUP.md)。第三方许可见 LICENSE 与 THIRD_PARTY_NOTICES.md。
+
+源码以独立 Git 历史管理，依赖版本保持不变。Git 不部署正式实例；远端配置与同步状态以实际 Git 输出为准。

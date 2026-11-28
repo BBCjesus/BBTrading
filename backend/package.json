@@ -1,0 +1,28 @@
+{
+  "name": "bbtrading-backend",
+  "version": "1.0.0",
+  "private": true,
+  "description": "BBTrading 本机研究服务",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "prerun": "node ../scripts/check-node.mjs",
+    "run": "node src/run.ts",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "pretest": "node ../scripts/check-node.mjs",
+    "test": "node --test --experimental-test-coverage \"test/*.test.ts\""
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.30.0",
+    "ajv": "^8.17.1",
+    "mammoth": "^1.12.1",
+    "pdfjs-dist": "^6.2.108",
+    "zod": "^4.4.3"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.0",
+    "typescript": "^5.7.0"
+  }
+}
