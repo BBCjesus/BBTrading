@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Decision } from "@/lib/decisionWorkspace";
 import { compactMarkdownPreviewClassName, MarkdownEditor } from "./MarkdownEditor";
+import { NewsCapture, type CaptureExcerpt } from "./NewsCapture";
 
 type CalendarEvent = NonNullable<Decision["calendarEvents"]>[number];
 const levels = {
@@ -19,7 +20,7 @@ function label(date: string) {
   return new Date(date + "T12:00:00").toLocaleDateString("zh-CN", { month: "long", day: "numeric", weekday: "short" });
 }
 
-export function DecisionCalendar({ events, onChange, reveal }: { events: CalendarEvent[]; onChange: (events: CalendarEvent[]) => void; reveal?: { date: string; request: number } }) {
+export function DecisionCalendar({ events, onChange, reveal, onCapture }: { events: CalendarEvent[]; onChange: (events: CalendarEvent[]) => void; reveal?: { date: string; request: number }; onCapture?: CaptureExcerpt }) {
   const panel = useRef<HTMLElement>(null);
   const [period, setPeriod] = useState<"month" | "week">("month");
   const [anchor, setAnchor] = useState(() => reveal?.date ?? dateKey(new Date()));
@@ -59,6 +60,9 @@ export function DecisionCalendar({ events, onChange, reveal }: { events: Calenda
   function patch(id: string, change: Partial<CalendarEvent>) {
     onChange(events.map(event => event.id === id ? { ...event, ...change } : event));
   }
+  function remove(event: CalendarEvent) {
+    if (window.confirm("删除这条日历事件及其备注？")) onChange(events.filter(item => item.id !== event.id));
+  }
   function add() {
     const id = crypto.randomUUID();
     const today = dateKey(new Date());
@@ -89,9 +93,9 @@ export function DecisionCalendar({ events, onChange, reveal }: { events: Calenda
       }} /></label>
       <span className="text-xs text-muted-foreground">显示 {visible.length} / 共 {events.length} 项</span>
     </div>
-    <div className="grid min-w-0 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+    <NewsCapture contextMenuOnly source="日历关注摘录" className="grid min-w-0 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]" onCapture={onCapture}>
       <div className="min-w-0 p-3">
-        <p className="mb-3 text-xs text-muted-foreground">时间均按北京时间填写 · 备注支持 Markdown 与 ==高亮=={'{blue}'}</p>
+        <p className="mb-3 text-xs text-muted-foreground">时间均按北京时间填写 · 备注支持 Markdown 与 ==高亮=={'{blue}'} · 选中日历、备注（含编辑中）或关注等级文字后右键添加到事件视界</p>
         {!visible.length && <p className="py-6 text-sm text-muted-foreground">暂无匹配事件。可切换日期、跨月查询，或让下方投研 AI 整理事件日历后批量加入。</p>}
         <ol className="space-y-4">
           {visible.map((event, index) => <li key={event.id} className="flex min-w-0 gap-3">
@@ -108,9 +112,7 @@ export function DecisionCalendar({ events, onChange, reveal }: { events: Calenda
                 <select aria-label="事件关注等级" className={field} value={event.priority} onChange={e => patch(event.id, { priority: e.target.value as CalendarEvent["priority"] })}>
                   {levelOrder.map(level => <option key={level} value={level}>{levels[level].label}</option>)}
                 </select>
-                <button type="button" className={button + " text-destructive"} onClick={() => {
-                  if (window.confirm("删除这条日历事件及其备注？")) onChange(events.filter(item => item.id !== event.id));
-                }}>删除</button>
+                <button type="button" className={button + " text-destructive"} onClick={() => remove(event)}>删除</button>
                 <input aria-label="事件名称" placeholder="事件名称" className={field + " w-full"} value={event.title} onChange={e => patch(event.id, { title: e.target.value })} />
               </div> : <p className="mt-2 break-words text-sm font-medium">{event.title || "未命名事件"}</p>}
               <div className="mt-2 flex min-h-20 flex-col rounded border border-border/60">
@@ -123,12 +125,14 @@ export function DecisionCalendar({ events, onChange, reveal }: { events: Calenda
       </div>
       <aside className="min-w-0 border-t border-border p-3 lg:border-l lg:border-t-0" aria-label="本期关注等级">
         <h3 className="mb-3 text-sm font-semibold">{allDates ? "查询结果关注等级" : "本期关注等级"}</h3>
-        <ul className="space-y-3">{ranked.map(event => <li key={event.id} className="flex items-start gap-2 text-sm">
+        <ul className="space-y-3">{ranked.map(event => <li key={event.id} className="flex items-center gap-2 text-sm">
           <span className="shrink-0 text-xs text-muted-foreground">{event.date.slice(5)}</span>
           <span className="min-w-0 flex-1 break-words">{event.title || "未命名事件"}</span>
           <span className={"shrink-0 rounded-full px-2 py-0.5 text-xs " + levels[event.priority].color}>{levels[event.priority].label}</span>
+          <button type="button" className={button + " shrink-0 text-destructive"}
+            aria-label={`删除日历事件：${event.title || "未命名事件"}`} onClick={() => remove(event)}>删除</button>
         </li>)}</ul>
       </aside>
-    </div>
+    </NewsCapture>
   </section>;
 }

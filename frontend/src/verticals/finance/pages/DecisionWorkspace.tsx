@@ -21,7 +21,7 @@ import { compactMarkdownPreviewClassName, MarkdownEditor } from "@/components/Ma
 import { PositionPlans } from "@/components/PositionPlans";
 import { decisionAiContext, decisionAiContextSummary, resolveInvestmentAiMode, sendInvestmentAi, type AiModeChoice } from "@/lib/investmentAi";
 import { storageGet, storageSet } from "@/lib/storage";
-import { decisionAreaTitle, deleteDecision, listDecisions, newDecision, openDecisions, saveDecision, type Decision, type DecisionAiContextSelection } from "@/lib/decisionWorkspace";
+import { decisionAreaTitle, deleteDecision, listDecisions, newDecision, openDecisions, saveDecision, withCapturedExcerpt, type Decision, type DecisionAiContextSelection } from "@/lib/decisionWorkspace";
 
 const button = "rounded border border-border px-3 py-1.5 text-sm hover:border-primary disabled:opacity-50";
 const field = "rounded border border-border bg-background px-3 py-2 text-sm outline-none focus:border-primary";
@@ -399,12 +399,14 @@ export function DecisionWorkspace() {
     if (aiMessages) decision = { ...decision, aiMessages };
     pending.current.set(decision.id, decision);
     setSaveState("saving");
-    void saveDecision(db, decision).then(() => {
-      if (pending.current.get(decision.id) !== decision) return;
+    return saveDecision(db, decision).then(() => {
+      if (pending.current.get(decision.id) !== decision) return true;
       pending.current.delete(decision.id);
       if (!pending.current.size) setSaveState("saved");
+      return true;
     }).catch(() => {
       if (pending.current.get(decision.id) === decision) setSaveState("error");
+      return false;
     });
   }
 
@@ -458,7 +460,7 @@ export function DecisionWorkspace() {
     const after = change(before);
     current.current = current.current.map(item => item.id === id ? after : item);
     setDecisions(current.current);
-    persist(after);
+    return persist(after);
   }
 
   async function completeDecision(id: string) {
@@ -599,6 +601,10 @@ export function DecisionWorkspace() {
           onResize={eventHorizonPanelHeight => update(decision.id, item => ({ ...item, eventHorizonPanelHeight }))}
           update={change => update(decision.id, item => ({ ...item, eventHorizon: change(item.eventHorizon) }))} />
         <DecisionCalendar events={decision.calendarEvents ?? []} reveal={calendarReveal?.decisionId === decision.id ? calendarReveal : undefined}
+          onCapture={async (id, branchId, parentId, excerpt) => {
+            const saved = await update(id, item => withCapturedExcerpt(item, branchId, parentId, excerpt));
+            if (!saved) throw new Error("保存失败，请重试。");
+          }}
           onChange={calendarEvents => update(decision.id, item => ({ ...item, calendarEvents }))} />
         <ReflectionDiscipline onTextChange={setReflectionTexts} />
         <DecisionAi decision={decision} reflectionTexts={reflectionTexts} initialHeight={decision.aiPanelHeight} initialMessages={decision.aiMessages ?? []}

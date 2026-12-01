@@ -73,6 +73,18 @@ export function MarkdownEditor({ label, value, onChange, components = noRemoteIm
     editor.current.setSelectionRange(value.length, value.length);
   }, [editing]);
 
+  useEffect(() => {
+    if (!editing) return;
+    const leaveCapture = (event: PointerEvent) => {
+      if (document.activeElement === editor.current || !(event.target instanceof Element)
+        || event.target === editor.current || event.target.closest("[data-event-capture-menu]")) return;
+      if (draft !== value) onChange(draft);
+      setEditing(false);
+    };
+    document.addEventListener("pointerdown", leaveCapture);
+    return () => document.removeEventListener("pointerdown", leaveCapture);
+  }, [editing, draft, value, onChange]);
+
   function restoreSelection(start: number, end: number) {
     requestAnimationFrame(() => {
       const field = editor.current;
@@ -150,7 +162,11 @@ export function MarkdownEditor({ label, value, onChange, components = noRemoteIm
           const field = event.currentTarget;
           onPaste?.(event, next => { if (next !== draft) { recordEdit(field); setDraft(next); } });
         }} onKeyDown={boldSelection}
-        onBlur={() => { if (draft !== value) onChange(draft); setEditing(false); }} />
+        onBlur={event => {
+          if (event.relatedTarget instanceof Element && event.relatedTarget.closest("[data-event-capture-menu]")) return;
+          if (draft !== value) onChange(draft);
+          setEditing(false);
+        }} />
     : <div aria-label={label} role="textbox" aria-multiline="true" tabIndex={0}
         className={"prose prose-sm min-h-0 max-w-none flex-1 cursor-text overflow-auto break-words p-3 leading-7 dark:prose-invert [&_mark]:rounded-sm [&_mark]:px-0.5 [&_mark]:text-inherit " + previewClassName}
         onPaste={onPreviewPaste} onClick={() => setEditing(true)} onKeyDown={event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setEditing(true); } }}>

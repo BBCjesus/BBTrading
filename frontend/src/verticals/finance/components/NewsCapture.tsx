@@ -2,15 +2,26 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { createPortal } from "react-dom";
 import { captureNewsExcerpt, listCaptureTargets, type CaptureTarget } from "@/lib/decisionWorkspace";
 import { publicLink } from "@/lib/eventHorizon";
+import type { EventEvidence } from "@/lib/eventHorizon";
+
+export type CaptureExcerpt = (decisionId: string, branchId: string, parentId: string, excerpt: EventEvidence) => Promise<void>;
 
 type Excerpt = { x: number; y: number; text: string; url: string };
 const field = "w-full rounded border border-border bg-background px-2 py-1.5 text-sm";
 const button = "rounded border border-border px-2 py-1.5 text-xs hover:border-primary disabled:opacity-50";
 
-function CaptureMenu({ excerpt, direct, close, saved }: {
+function CaptureMenu({ excerpt, direct, close, saved, source, onCapture }: {
   excerpt: Excerpt; direct: boolean; close: () => void; saved: (location: string) => void;
+  source: string; onCapture: CaptureExcerpt;
 }) {
   const popup = useRef<HTMLDivElement>(null);
+  const origin = useRef(document.activeElement instanceof HTMLTextAreaElement ? {
+    field: document.activeElement,
+    start: document.activeElement.selectionStart,
+    end: document.activeElement.selectionEnd,
+    direction: document.activeElement.selectionDirection,
+    scrollTop: document.activeElement.scrollTop,
+  } : undefined);
   const saving = useRef(false);
   const [busy, setBusy] = useState(false);
   const [targets, setTargets] = useState<CaptureTarget[]>();
@@ -20,6 +31,14 @@ function CaptureMenu({ excerpt, direct, close, saved }: {
   const [error, setError] = useState("");
   const target = targets?.find(item => item.id === decisionId);
   const branch = target?.branches.find(item => item.id === branchId);
+
+  useEffect(() => () => {
+    const previous = origin.current;
+    if (!previous?.field.isConnected) return;
+    previous.field.focus({ preventScroll: true });
+    previous.field.setSelectionRange(previous.start, previous.end, previous.direction);
+    previous.field.scrollTop = previous.scrollTop;
+  }, []);
 
   useEffect(() => {
     const dismiss = (event: PointerEvent) => {
@@ -56,8 +75,8 @@ function CaptureMenu({ excerpt, direct, close, saved }: {
     const words = Array.from(excerpt.text.replace(/\s+/g, " "));
     const title = words.slice(0, 48).join("") + (words.length > 48 ? "…" : "");
     try {
-      await captureNewsExcerpt(target.id, branchId, parentId, {
-        id: crypto.randomUUID(), title, detail: excerpt.text, source: "资讯页摘录", url: excerpt.url,
+      await onCapture(target.id, branchId, parentId, {
+        id: crypto.randomUUID(), title, detail: excerpt.text, source, url: excerpt.url,
       });
       saved([target.topic, branch?.name ?? "待整理", branch?.entries.find(item => item.id === parentId)?.title].filter(Boolean).join(" / "));
     } catch (cause) {
@@ -68,7 +87,7 @@ function CaptureMenu({ excerpt, direct, close, saved }: {
     }
   }
 
-  return createPortal(<div ref={popup} role="dialog" aria-label="添加到事件视界"
+  return createPortal(<div ref={popup} data-event-capture-menu role="dialog" aria-label="添加到事件视界"
     className="fixed z-[100] max-h-[calc(100dvh-1rem)] w-72 max-w-[calc(100vw-1rem)] space-y-2 overflow-auto rounded border border-border bg-card p-3 shadow-xl"
     style={{ left: Math.max(8, Math.min(excerpt.x, window.innerWidth - 296)), top: Math.max(8, Math.min(excerpt.y, window.innerHeight - 350)) }}>
     {targets === undefined ? <>
@@ -111,7 +130,13 @@ function CaptureMenu({ excerpt, direct, close, saved }: {
   </div>, document.body);
 }
 
-function readExcerpt(root: HTMLElement | null): Excerpt | undefined {
+function readExcerpt(root: HTMLElement | null, editable?: EventTarget | null): Excerpt | undefined {
+  if (root && editable instanceof HTMLTextAreaElement && root.contains(editable)) {
+    const text = editable.value.slice(editable.selectionStart, editable.selectionEnd).trim();
+    if (!text) return;
+    const bounds = editable.getBoundingClientRect();
+    return { text, x: bounds.left, y: bounds.bottom, url: "" };
+  }
   const selection = window.getSelection();
   if (!root || !selection?.rangeCount || selection.isCollapsed) return;
   const range = selection.getRangeAt(0);
@@ -125,12 +150,15 @@ function readExcerpt(root: HTMLElement | null): Excerpt | undefined {
   return { text, x: bounds.left, y: bounds.bottom, url: publicLink(link instanceof HTMLAnchorElement ? link.href : "") };
 }
 
-export function NewsCapture({ children }: { children: ReactNode }) {
+export function NewsCapture({ children, source = "资讯页摘录", className = "space-y-4 pb-6", onCapture = captureNewsExcerpt, contextMenuOnly = false }: {
+  children: ReactNode; source?: string; className?: string; onCapture?: CaptureExcerpt; contextMenuOnly?: boolean;
+}) {
   const root = useRef<HTMLDivElement>(null);
   const [selected, setSelected] = useState<Excerpt>();
   const [menu, setMenu] = useState<{ excerpt: Excerpt; direct: boolean }>();
   const [notice, setNotice] = useState("");
   useEffect(() => {
+    if (contextMenuOnly) return;
     const syncSelection = () => setSelected(readExcerpt(root.current));
     const clearSelectionButton = () => setSelected(undefined);
     document.addEventListener("selectionchange", syncSelection);
@@ -139,15 +167,16 @@ export function NewsCapture({ children }: { children: ReactNode }) {
       document.removeEventListener("selectionchange", syncSelection);
       window.removeEventListener("scroll", clearSelectionButton, true);
     };
-  }, []);
+  }, [contextMenuOnly]);
   useEffect(() => {
     if (!notice) return;
     const timer = window.setTimeout(() => setNotice(""), 5000);
     return () => window.clearTimeout(timer);
   }, [notice]);
-  return <div ref={root} className="space-y-4 pb-6" onContextMenuCapture={event => {
-    if (event.target instanceof Element && event.target.closest("input, textarea, select, [contenteditable], [role='dialog']")) return;
-    const excerpt = readExcerpt(root.current);
+  return <div ref={root} className={className} onContextMenuCapture={event => {
+    const editable = contextMenuOnly && event.target instanceof HTMLTextAreaElement;
+    if (!editable && event.target instanceof Element && event.target.closest("input, textarea, select, [contenteditable], [role='dialog']")) return;
+    const excerpt = readExcerpt(root.current, editable ? event.target : undefined);
     if (!excerpt) return;
     event.preventDefault();
     setNotice("");
@@ -155,7 +184,7 @@ export function NewsCapture({ children }: { children: ReactNode }) {
     setMenu({ excerpt: { ...excerpt, x: event.clientX || excerpt.x, y: event.clientY || excerpt.y }, direct: false });
   }}>
     {children}
-    {selected && !menu && createPortal(<button type="button"
+    {!contextMenuOnly && selected && !menu && createPortal(<button type="button"
       className={button + " fixed z-[99] bg-card text-primary shadow-md"}
       style={{ left: Math.max(8, Math.min(selected.x, window.innerWidth - 140)), top: Math.max(8, Math.min(selected.y + 8, window.innerHeight - 42)) }}
       onPointerDown={event => event.preventDefault()} onClick={() => {
@@ -163,7 +192,7 @@ export function NewsCapture({ children }: { children: ReactNode }) {
         setMenu({ excerpt: selected, direct: true });
         setSelected(undefined);
       }}>添加到事件视界</button>, document.body)}
-    {menu && <CaptureMenu excerpt={menu.excerpt} direct={menu.direct} close={() => setMenu(undefined)} saved={location => {
+    {menu && <CaptureMenu excerpt={menu.excerpt} direct={menu.direct} source={source} onCapture={onCapture} close={() => setMenu(undefined)} saved={location => {
       setMenu(undefined);
       setNotice(`已添加到 ${location}`);
     }} />}
