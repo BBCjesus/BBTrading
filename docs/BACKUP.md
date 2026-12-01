@@ -66,3 +66,12 @@ BBTrading现役config及两个既有业务令牌已作为4个文件复制至本�
 归档读取已保存到磁盘且未被排除的文件，Git未提交/未跟踪文件也可纳入；编辑器未保存内容、测试环境、私密配置及依赖等排除项不会因此自动备份。浏览器仍依赖应用成功导出，本次未改变其导出机制。本机暂存区仍不是定期保留本机副本的计划。
 
 回滚原件和核验记录在 C:/Users/Lenovo/Documents/ChatGPT/小米工作站/backup-daily-20261128；远端接收脚本原件为 /home/bb/legion-backup/receiver.py.before-daily-20261128。回滚会改变现行策略，须按后续授权执行，不自动恢复旧周期。
+
+
+## 最新备份方案（2026-11-30已实施，优先于旧备份交接）
+
+W1每天20:00/14次，仅完整保护BBLife、BBTrading、BBTools。含全部Git分支与登记worktree的已保存修改、实际数据实例、SQLite一致性快照、浏览器有效导出、配置私密包及离线运行恢复材料。旧H:/GPT五项目及六个WSL项目退出W1；W2完整WSL月度/2次保留。
+BBTools真实数据在test-environment主/园艺/财务三个实例，均已纳入；笑杯无自动导出，用户确认当前无需要保存历史。私密包以独立归档和受限目录权限保护，未静态加密，不进入Git。原BBLife宽权限旧保护区按用户决定不改。
+W3 Windows拉取已停用；小米BBTrading应用备份保持暂停，Kuma备份已暂停但监控不停止；Portainer、系统默认备份继续，BBLife验证不加定时。个人资料不新增备份，历史资料不清理。
+11月30日W1已成功上传并取回，在新目录重建3个Python环境，7个Git工作目录和数据恢复通过，6次隔离HTTP启动检查通过，测试进程已关闭；未覆盖正式数据或调用付费模型，未执行真实浏览器覆盖导入。今天基线恢复优先用小米/home/bb/legion-backup/recovery-tools-20261130.zip修订工具；不覆盖日期批次。
+用户查看总览：C:/Users/Lenovo/Documents/ChatGPT/小米工作站/备份现状与恢复指南-20261130.txt；实施与回滚证据：backup-consolidation-20261130。新机器须先准备Windows及匹配基础Python；不宣称Windows整机或账号登录可直接恢复。
