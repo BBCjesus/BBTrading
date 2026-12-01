@@ -129,8 +129,8 @@ export function DecisionCalendar({ events, onChange, reveal, onCapture }: { even
           <span className="shrink-0 text-xs text-muted-foreground">{event.date.slice(5)}</span>
           <span className="min-w-0 flex-1 break-words">{event.title || "未命名事件"}</span>
           <span className={"shrink-0 rounded-full px-2 py-0.5 text-xs " + levels[event.priority].color}>{levels[event.priority].label}</span>
-          <button type="button" className={button + " shrink-0 text-destructive"}
-            aria-label={`删除日历事件：${event.title || "未命名事件"}`} onClick={() => remove(event)}>删除</button>
+          <button type="button" className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded text-sm leading-none text-muted-foreground/60 hover:text-destructive focus-visible:outline focus-visible:outline-1 focus-visible:outline-primary"
+            title="删除事件" aria-label={`删除日历事件：${event.title || "未命名事件"}`} onClick={() => remove(event)}>×</button>
         </li>)}</ul>
       </aside>
     </NewsCapture>
