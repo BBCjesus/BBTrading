@@ -12,6 +12,8 @@
 - React/TypeScript/Vite 前端，本机 Node/TypeScript API，Python 按需子进程；不引入无需求的数据库、微服务、常驻服务或公网能力。
 - repository 是唯一源码；production/app 是发布载荷，不日常修改或反向覆盖源码。production/config、data、.browser-backups、runtime、.venv、logs、releases 各自独立。
 - 当前没有 SQLite 主数据库。业务文件在 production/data；决策卡及卡内内容主要在浏览器 IndexedDB，AI 配置与部分状态在 localStorage。Git、业务文件和浏览器备份互不替代。
+- 个人账户入口 `/accounts`，预置币安（USDT）和 A 股（CNY）；按北京时间月份汇总出入金、净投入及用户按账单填写的已实现净盈亏，不包含持仓浮盈浮亏，不通过资金流或资产估值推算盈利。数据保存在实例 `data/personal-accounts.json`，金额使用整数百分之一单位，各币种独立核算。旧期初和资产记录保留；保存月度盈亏使用格式版本 3，正式升级须保护旧数据及载荷，不能仅回退旧载荷读取新格式。维护说明见 `docs/ACCOUNTS.md`。
+- 个人账户代码合入 main，但实例功能默认关闭。实例 `config/instance.json` 中 `features.personalAccounts` 必须为布尔值 true，启动器才设置 `BBTRADING_PERSONAL_ACCOUNTS=1`；关闭时隐藏导航、阻止页面访问且账户 GET/POST 接口返回 404。用户已确认在本机正式和测试实例启用，其他实例保持默认关闭；功能开关不是授权/许可系统，私密记录不入 Git，不复制测试记录到正式数据。
 - 正式 UI/API：127.0.0.1:5931/8766；测试：15931/18766。相同浏览器配置与页面来源是兼容边界，改主机名或端口可能看不到原记录。
 - 浏览器数据库名、存储键和备份事件名属于兼容契约，不按品牌文案全局替换。出刊 AI 与投研 AI 各自明确配置，不静默切模型。
 - 普通资讯接收当前暂停（NEWS_RECEIVING_PAUSED）；报纸和归档有独立通道。不能因本次维护自行打开资讯或调度。
@@ -19,7 +21,8 @@
 
 ## Git、开发与发布
 
-- 当前只有 main（稳定基线）及 origin/main；远端为私有仓库 BBCjesus/BBTrading。按任务需要用 feature/*，没有强制 develop；分支不等于运行实例。
+- main 为稳定分支，跟踪 origin/main；远端为私有仓库 BBCjesus/BBTrading。新增功能使用 feature/*，没有强制 develop；分支不等于运行实例。
+- 新增功能先在独立功能分支开发，使用独立测试配置、数据和端口，保留测试环境供用户试用；用户确认后再提交、合并本地 main 并受控发布正式环境。自动测试或临时页面验证不能代替用户试用，不能提前发布到正式环境。远端推送仍需具体授权。
 - 独立历史根提交为 1bbb2c5ada7631b18ea921f755e922bf24fc49a3。保留历史，不强推、不 reset --hard、不覆盖未提交成果。不改全局身份/认证掩盖权限问题。
 - 提交前查实际状态与差异，仅暂存审查过的具体文件。提交、推送按本次授权范围执行，不能把过去一次上传授权延伸为以后自动上传。
 - Git 提交标题和说明默认使用中文，代码标识符及必要的技术名称保留原文。

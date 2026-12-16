@@ -13,11 +13,12 @@
 | 04 | [部署发布](DEPLOYMENT.md) | 发布载荷、停机、清单与回退 |
 | 05 | [备份恢复](BACKUP.md) | 业务文件、浏览器导出、配置和凭据的不同边界 |
 | 06 | [项目迁移](MIGRATION.md) | 同机换盘、换电脑及隔离恢复验收 |
+| 按需 | [个人账户](ACCOUNTS.md) | 期初、出入金、总资产及盈亏计算口径 |
 
 ## 当前状态
 
 - 唯一源码：`H:/Engineering/BBTrading/repository`；唯一正式实例：同级 `production`。
-- 当前仅有 `main` 和远端跟踪分支 `origin/main`。私有仓库：https://github.com/BBCjesus/BBTrading 。
+- 稳定分支为 `main`，跟踪 `origin/main`；新增功能使用独立功能分支，经独立测试环境试用确认后合并和发布。私有仓库：https://github.com/BBCjesus/BBTrading 。
 - 独立源码初始提交：`1bbb2c5ada7631b18ea921f755e922bf24fc49a3`，609 个文件；这是历史基线，最新状态以 Git 为准。
 - 已部署版本以 `production/releases/active.json` 为准，不能把 Git HEAD 当作已部署版本。
 - 核心为行情、资讯、投研和 AI；普通资讯接收开关当前暂停，见架构说明。

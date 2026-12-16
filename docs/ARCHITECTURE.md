@@ -30,6 +30,10 @@ flowchart TD
 | 投研 | `/investment` | DecisionWorkspace、decisionWorkspace、MarkdownEditor、PositionPlans | 决策卡、文字、图片、日历、交易记录及卡内 AI 对话主要存于浏览器 IndexedDB |
 | AI | `/settings/ai` 及投研/资讯中的调用入口 | llmStore、aiConnection、investmentAi、backend engines 与受控工具 | 用户明确选择 API 或本机订阅 CLI；出刊与投研各自选择接入配置 |
 
+独立账户入口 `/accounts` 为个人资金记录：前端 `pages/Accounts.tsx`，后端 `finance/personal_accounts.ts`，通过 `GET/POST /accounts` 读写实例 `data/personal-accounts.json`。预置币安（USDT）和 A 股（CNY），按北京时间月份汇总出入金及净投入；已实现净盈亏由用户按账单独立填写，每账户每月一条，不通过资产估值、资金流或决策卡交易推算，不连接券商或交易所。旧资产数据保留但不进入新界面。详见 [账户说明](ACCOUNTS.md)。
+
+个人账户为默认关闭的实例功能：`config/instance.json` 的 `features.personalAccounts: true` 由启动器映射到进程环境。`GET /features` 为界面提供标记；导航和路由通过统一上下文控制，API 独立拦截关闭状态下的账户访问。配置和资金记录不随源码分发，不增加账号或许可系统。
+
 浏览器组装入口是 `frontend/src/main.tsx`，路由在 `frontend/src/verticals/finance/liteRouter.tsx`。服务入口是 `backend/src/api.ts`。从实际浏览器入口不可达的旧 UI 及其专属测试已退役；四个核心需要的后端共享能力继续保留。
 
 **当前启用状态：**普通资讯实时接收在代码中处于暂停状态（`NEWS_RECEIVING_PAUSED = true`），普通刷新返回暂停状态。报纸和资讯归档具有明确的单独调用通道。后台任务是否启动还受实例调度设置控制；不能把“有实现”当作“所有通道都在实时刷新”。本次整理不修改这个原有开关。

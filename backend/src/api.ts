@@ -11,6 +11,8 @@
 import fs from "node:fs";
 import { validateBrowserBackup, writeBrowserBackup } from "./browser_backup.ts";
 import { readWatchBoard, writeWatchBoard } from "./finance/watch_board.ts";
+import { readAccounts, updateAccounts } from "./finance/personal_accounts.ts";
+import { instanceFeatures } from "./instance_features.ts";
 import { boardData } from "./finance/market_board.ts";
 import {NEWS_RECEIVING_PAUSED,newsData,newsWatch} from "./finance/news_hub.ts";
 import { readNewsArchive, startNewsArchive } from "./finance/news_archive.ts";
@@ -178,9 +180,10 @@ async function withRequestAbort<T>(
   }
 }
 
-export function createApiServer(ctx: ServiceContext, opts: { token: string; cookieLogin?: boolean }): http.Server {
+export function createApiServer(ctx: ServiceContext, opts: { token: string; cookieLogin?: boolean; features?: ReturnType<typeof instanceFeatures> }): http.Server {
   if (!opts.token || opts.token.length < 16) throw new Error("API token 必须 ≥ 16 字符(默认随机生成并写入 .local/api.token)");
   const cookieLogin = opts.cookieLogin !== false;  // 非本机绑定(明文 HTTP)时由 main 关闭:cookie 会被网络观察者截获
+  const features = opts.features ?? instanceFeatures();
   return http.createServer(async (req, res) => {
     try {
       const url = new URL(req.url ?? "/", "http://localhost");
@@ -200,6 +203,8 @@ export function createApiServer(ctx: ServiceContext, opts: { token: string; cook
       if (req.method === "GET" && /^\/ui\/runs\/[^/]+$/.test(url.pathname)) { const t = uiRun(ctx, decodeURIComponent(url.pathname.split("/")[3])); return t === null ? send(res, 404, { error: "no such run" }) : send(res, 200, t, "text/html; charset=utf-8"); }
       const parts = url.pathname.split("/").filter(Boolean);
       const q = Object.fromEntries(url.searchParams.entries());
+      if (req.method === "GET" && url.pathname === "/features") return send(res, 200, features);
+      if (url.pathname === "/accounts" && !features.personalAccounts) return send(res, 404, { error: "not_found" });
       if (req.method === "POST" && url.pathname === "/browser-backup") {
         const body = await readBody(req, 64 * 1024 * 1024);
         try {
@@ -237,6 +242,11 @@ export function createApiServer(ctx: ServiceContext, opts: { token: string; cook
       }
       if(req.method==="GET"&&url.pathname==="/news-hub"){
         try{return send(res,200,await newsData(ctx.repoRoot,q));}catch(e){return send(res,503,{error:e instanceof Error?e.message:"资讯暂不可用，请稍后重试。"});}
+      }
+      if (req.method === "GET" && url.pathname === "/accounts") return send(res, 200, readAccounts(ctx.dataRoot));
+      if (req.method === "POST" && url.pathname === "/accounts") {
+        const result = updateAccounts(ctx.dataRoot, await readBody(req, 4096));
+        return send(res, result.status, result.data);
       }
       if (req.method === "GET" && url.pathname === "/watch-board") return send(res,200,readWatchBoard(ctx.dataRoot));
       if (req.method === "POST" && url.pathname === "/watch-board") {const result=writeWatchBoard(ctx.dataRoot,await readBody(req));return send(res,result.status,result.data);}

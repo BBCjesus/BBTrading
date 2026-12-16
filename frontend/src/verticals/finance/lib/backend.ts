@@ -26,6 +26,7 @@ import type { RunCompareResult } from "./runCompareView.ts";
 import type { CostMethod, HoldingsView, ImportPreviewRow, MigrationResult, TradeIssue } from "./holdings.ts";
 import type { ReportSource, ToolReceipt } from "./chatSources.ts";
 import type { UpdateActionName, UpdateInfo } from "./update.ts";
+import type { AccountChange, AccountsState } from "./personalAccounts.ts";
 
 export class ApiError extends Error {
   readonly status: number;
@@ -274,6 +275,9 @@ export type NewspaperModelSettings = {
 };
 
 export const backend = {
+  features: (signal?: AbortSignal) => call<{ personalAccounts: boolean }>("/features", { signal }),
+  accounts: (signal?: AbortSignal) => call<AccountsState>("/accounts", { signal }),
+  saveAccount: (change: AccountChange) => call<AccountsState>("/accounts", { method: "POST", body: JSON.stringify(change) }),
   newspaperModel: (signal?: AbortSignal) => call<NewspaperModelSettings>("/newspaper/model", { signal }),
   saveNewspaperModel: (selection: NewspaperModelSelection) => call<NewspaperModelSettings>("/newspaper/model", {
     method: "POST", body: JSON.stringify(selection),
