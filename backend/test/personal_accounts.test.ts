@@ -27,7 +27,7 @@ test("月度已实现盈亏独立记录，支持亏损、零收益和原月更�
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
 
-test("新账户从零开始，首笔直接入金且允许补录更早流水，无须期初设置", () => {
+test("新账户从零开始，首笔直接入金且允许跨月补录更早流水，无须期初设置", () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "bb-account-zero-"));
   try {
     assert.equal(readAccounts(root).accounts[0]!.summary.totalAssets, 0);
@@ -36,13 +36,13 @@ test("新账户从零开始，首笔直接入金且允许补录更早流水，�
     let account = readAccounts(root).accounts[0]!;
     assert.equal(account.summary.totalAssets, 1000000);
     assert.equal(account.summary.profit, 0);
-    assert.equal(updateAccounts(root, { ...base, revision: 1, at: "2026-12-01T01:00:00.000Z", deposit: 200000 }).status, 200);
+    assert.equal(updateAccounts(root, { ...base, revision: 1, at: "2026-09-20T07:33:42.000Z", deposit: 200000 }).status, 200);
     account = readAccounts(root).accounts[0]!;
     assert.equal(account.summary.totalAssets, 1200000);
     assert.equal(account.summary.profit, 0);
     assert.equal(account.opening!.amount, 0);
     assert.equal(JSON.parse(fs.readFileSync(path.join(root, "personal-accounts.json"), "utf8")).version, 2);
-    assert.equal(account.opening!.at, "2026-12-01T01:00:00.000Z");
+    assert.equal(account.opening!.at, "2026-09-20T07:33:42.000Z");
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
 

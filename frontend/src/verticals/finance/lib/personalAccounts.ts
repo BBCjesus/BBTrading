@@ -40,7 +40,11 @@ export function accountMonthSummary(account: PersonalAccount, month: string) {
   const deposits = records.reduce((total, record) => total + accountRecordAmounts(record).deposit, 0);
   const withdrawals = records.reduce((total, record) => total + accountRecordAmounts(record).withdrawal, 0);
   const monthly = account.monthlyProfits.find(item => item.month === month);
-  return { records, deposits, withdrawals, netDeposit: deposits - withdrawals, profit: monthly?.profit ?? null, profitNote: monthly?.note ?? "" };
+  const cumulativeDeposits = account.records.reduce((total, record) => total + accountRecordAmounts(record).deposit, 0);
+  const cumulativeWithdrawals = account.records.reduce((total, record) => total + accountRecordAmounts(record).withdrawal, 0);
+  const cumulativeProfit = account.monthlyProfits.length ? account.monthlyProfits.reduce((total, item) => total + item.profit, 0) : null;
+  return { records, deposits, withdrawals, netDeposit: deposits - withdrawals, profit: monthly?.profit ?? null, profitNote: monthly?.note ?? "",
+    cumulativeDeposits, cumulativeWithdrawals, cumulativeNetDeposit: cumulativeDeposits - cumulativeWithdrawals, cumulativeProfit };
 }
 
 export function accountSignedAmount(text: string): number | null {

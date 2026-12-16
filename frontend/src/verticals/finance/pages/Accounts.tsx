@@ -13,7 +13,7 @@ const profitTone = (value: number | null) => value === null || value === 0 ? "" 
 type Draft = { at: string; deposit: string; withdrawal: string; note: string; recordId?: string };
 const newDraft = (month: string): Draft => ({ at: month === accountInputTime().slice(0, 7) ? accountInputTime() : month + "-01T00:00:00", deposit: "", withdrawal: "", note: "" });
 
-function AccountDetail({ account, month, revision, onSaved, reload }: { account: PersonalAccount; month: string; revision: number; onSaved: (state: AccountsState) => void; reload: () => void }) {
+function AccountDetail({ account, month, revision, onSaved, reload }: { account: PersonalAccount; month: string; revision: number; onSaved: (state: AccountsState, recordedMonth?: string) => void; reload: () => void }) {
   const [draft, setDraft] = useState<Draft>(() => newDraft(month));
   const [editorOpen, setEditorOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -77,13 +77,12 @@ function AccountDetail({ account, month, revision, onSaved, reload }: { account:
     }
     const ms = Date.parse(draft.at + "+08:00");
     if (!Number.isFinite(ms) || ms > Date.now()) { setError("请填写有效的北京时间，不能晚于当前时间。"); return; }
-    if (!draft.at.startsWith(month + "-")) { setError("记录日期须属于所选月份，请先切换月份。"); return; }
     const original = account.records.find(record => record.id === draft.recordId);
     const row = { revision, accountId: account.id, at: new Date(ms).toISOString(), assets: original ? accountRecordAmounts(original).assets : null, deposit, withdrawal, note: draft.note };
     const change: AccountChange = draft.recordId ? { ...row, action: "editRow", recordId: draft.recordId } : { ...row, action: "row" };
     setBusy(true);
     try {
-      onSaved(await backend.saveAccount(change));
+      onSaved(await backend.saveAccount(change), draft.at.slice(0, 7));
       setDraft(newDraft(month));
       setEditorOpen(false);
       setNotice("已保存，账户汇总已更新。");
@@ -106,16 +105,21 @@ function AccountDetail({ account, month, revision, onSaved, reload }: { account:
     </div></td>
   </tr>;
   return <div className="space-y-5">
-    <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-      {([
+    {([
+      [
+        ["累计入金", summary.cumulativeDeposits], ["累计出金", summary.cumulativeWithdrawals],
+        ["累计净投入", summary.cumulativeNetDeposit], ["累计已实现净盈亏", summary.cumulativeProfit],
+      ], [
         ["当月入金", summary.deposits], ["当月出金", summary.withdrawals],
         ["当月净投入", summary.netDeposit], ["当月已实现净盈亏", summary.profit],
-      ] as const).map(([label, value]) => <section key={label} className="glass min-w-0 p-4">
+      ],
+    ] as const).map((metrics, index) => <div key={index} className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+      {metrics.map(([label, value]) => <section key={label} className="glass min-w-0 p-4">
         <h2 className="text-xs text-muted-foreground">{label}</h2>
-        <p className={`mt-2 break-all text-xl font-semibold tabular-nums ${label === "当月已实现净盈亏" ? profitTone(value) : ""}`}>{accountMoney(value)}</p>
+        <p className={`mt-2 break-all text-xl font-semibold tabular-nums ${label.endsWith("已实现净盈亏") ? profitTone(value) : ""}`}>{accountMoney(value)}</p>
         <p className="mt-1 text-xs text-muted-foreground">{account.currency}</p>
       </section>)}
-    </div>
+    </div>)}
     <section className="glass p-4">
       <div className="flex flex-wrap items-center gap-3">
         <h2 className="mr-auto font-medium">月度已实现净盈亏</h2>
@@ -233,7 +237,12 @@ export function Accounts() {
 
       </button>)}
     </div>}
-    {state && account && <AccountDetail key={account.id + month} account={account} month={month} revision={state.revision} onSaved={setState} reload={reload} />}
+    {state && account && <AccountDetail key={account.id + month} account={account} month={month} revision={state.revision} onSaved={(nextState, recordedMonth) => {
+      setState(nextState);
+      if (recordedMonth && recordedMonth !== month) {
+        const next = new URLSearchParams(params); next.set("month", recordedMonth); setParams(next);
+      }
+    }} reload={reload} />}
     <p className="text-xs text-muted-foreground">各账户独立核算，不同币种不直接合计。数据保存在当前实例，关闭或刷新页面后仍可读取。</p>
   </div>;
 }
