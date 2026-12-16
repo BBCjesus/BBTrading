@@ -56,7 +56,7 @@ git diff --stat
 git diff
 ```
 
-当前 `main` 为稳定基线。独立任务可用 `git switch -c feature/<任务名>`；当前没有强制 develop 流程，不为文档整理创建长期分支。提交时用实际文件路径替换占位符：
+当前 `bb` 为全功能自用稳定分支，`main` 暂保留原基线，后续再整理公开精简版。独立任务从 bb 使用 `git switch -c feature/<任务名>`；完成后按授权合并回 bb，不自动同步到 main。提交时用实际文件路径替换占位符：
 
 ```powershell
 git add -- <本次已审查文件路径>
@@ -65,7 +65,7 @@ git diff --cached
 git commit -m "<说明本次变更>"
 ```
 
-仅在上传已获授权后执行 `git push origin main`（当前处于 main 时）。不使用 `git add .` 代替审查，不强推、不重写历史、不输出凭据。遇 dubious ownership，先确认执行身份和真实目录；不要设置全局 `safe.directory=*`。
+仅在上传已获授权且明确目标分支后执行推送，例如 `git push origin bb`（当前处于 bb 时）。本机自用维护不自动创建或更新远端分支。不使用 `git add .` 代替审查，不强推、不重写历史、不输出凭据。遇 dubious ownership，先确认执行身份和真实目录；不要设置全局 `safe.directory=*`。
 
 ## 发布与备份
 

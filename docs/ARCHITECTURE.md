@@ -32,7 +32,7 @@ flowchart TD
 
 独立账户入口 `/accounts` 为个人资金记录：前端 `pages/Accounts.tsx`，后端 `finance/personal_accounts.ts`，通过 `GET/POST /accounts` 读写实例 `data/personal-accounts.json`。预置币安（USDT）和 A 股（CNY），按北京时间月份汇总出入金及净投入；已实现净盈亏由用户按账单独立填写，每账户每月一条，不通过资产估值、资金流或决策卡交易推算，不连接券商或交易所。旧资产数据保留但不进入新界面。详见 [账户说明](ACCOUNTS.md)。
 
-个人账户为默认关闭的实例功能：`config/instance.json` 的 `features.personalAccounts: true` 由启动器映射到进程环境。`GET /features` 为界面提供标记；导航和路由通过统一上下文控制，API 独立拦截关闭状态下的账户访问。配置和资金记录不随源码分发，不增加账号或许可系统。
+bb 自用版个人账户为内置功能，已移除实例开关、功能标记接口及对应导航/路由拦截；普通 API 鉴权保留。现有投研模块和 GPT 工作流维持自用行为。公开精简版后续另行整理，不引入账号或许可系统。
 
 浏览器组装入口是 `frontend/src/main.tsx`，路由在 `frontend/src/verticals/finance/liteRouter.tsx`。服务入口是 `backend/src/api.ts`。从实际浏览器入口不可达的旧 UI 及其专属测试已退役；四个核心需要的后端共享能力继续保留。
 
@@ -59,7 +59,7 @@ flowchart TD
 
 ```text
 H:/Engineering/BBTrading/
-  repository/                  唯一开发源码；独立 Git main 基线
+  repository/                  唯一开发源码；bb 自用稳定线，main 保留基线
     frontend/                  前端源码、测试及构建配置
     backend/                   本机 API、研究编排、AI 与受控工具
     research/                  研究方法、技能资源及取数脚本
@@ -111,7 +111,7 @@ repository 修改
 
 发布记录文件 SHA256；可记录来源 Git 提交标识；以实际发布清单为准。发布脚本拒绝覆盖被额外修改的现役载荷，依赖锁变化需先准备并验证环境。发布不覆盖真实 data、config、浏览器导出和依赖环境。
 
-Git 只保存源码、测试、无密钥定义/模板、产品资源和维护文档。`production`、测试运行数据、环境、凭据、浏览器资料、日志、备份和工程报告不进入源码仓库；node_modules、dist、.venv 等生成内容由忽略规则排除。独立源码基线已上传私有仓库 BBCjesus/BBTrading，当前分支为 main。Git 推送不部署正式实例；后续上传仍按具体授权执行。
+Git 只保存源码、测试、无密钥定义/模板、产品资源和维护文档。`production`、测试运行数据、环境、凭据、浏览器资料、日志、备份和工程报告不进入源码仓库；node_modules、dist、.venv 等生成内容由忽略规则排除。独立源码基线已上传私有仓库 BBCjesus/BBTrading，当前自用稳定分支为 bb，main 保留原基线。Git 推送不部署正式实例；后续上传仍按具体授权执行。
 
 现役备份已选择新的正式实例，并覆盖权威源码目录；普通业务归档排除运行环境、令牌和私有配置。浏览器业务导出单独保护，私有配置和令牌通过本机保护资料另行保留。已做本地归档及独立恢复核对；未把业务备份成功当作浏览器凭据或 CLI 登录也已备份。
 

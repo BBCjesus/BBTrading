@@ -3,7 +3,6 @@ import { Link, NavLink, Outlet, useLocation, useNavigation } from "react-router-
 import { CandlestickChart, Menu, Microscope, Moon, Newspaper, Settings, Sun, Wallet, X } from "lucide-react";
 import { useDarkMode } from "@/hooks/useDarkMode";
 import { cn } from "@/lib/utils";
-import { useInstanceFeatures } from "@/lib/instanceFeatures";
 
 const pages = [
   { to: "/", label: "行情", icon: CandlestickChart },
@@ -15,7 +14,6 @@ const pages = [
 export function LiteLayout() {
   const { pathname } = useLocation();
   const navigation = useNavigation();
-  const features = useInstanceFeatures();
   const { dark, toggle } = useDarkMode();
   const sidebarRef = useRef<HTMLElement | null>(null);
   const menuRef = useRef<HTMLButtonElement | null>(null);
@@ -79,7 +77,7 @@ export function LiteLayout() {
           {mobile && <button className="absolute right-2 top-2" aria-label="关闭导航" onClick={closeMobileNav}><X className="h-4 w-4" /></button>}
         </div>
         <nav aria-label="主导航" className="min-h-0 flex-1 space-y-1 overflow-y-auto px-2 py-2">
-          {pages.filter(page => page.to !== "/accounts" || features.personalAccounts).map(({ to, label, icon: Icon }) => <NavLink key={to} to={to} end={to !== "/settings"} aria-label={label}
+          {pages.map(({ to, label, icon: Icon }) => <NavLink key={to} to={to} end={to !== "/settings"} aria-label={label}
             onClick={() => {
               if (!mobile) return;
               setMobileOpen(false);

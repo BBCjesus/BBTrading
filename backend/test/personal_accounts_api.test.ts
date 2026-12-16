@@ -4,43 +4,16 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { createApiServer } from "../src/api.ts";
-import { instanceFeatures } from "../src/instance_features.ts";
-
-test("账户默认关闭且严格显式开启；关闭时 GET/POST 均不读取或修改账户文件", async () => {
-  assert.equal(instanceFeatures({}).personalAccounts, false);
-  for (const value of ["0", "true", "yes", ""]) assert.equal(instanceFeatures({ BBTRADING_PERSONAL_ACCOUNTS: value }).personalAccounts, false);
-  assert.equal(instanceFeatures({ BBTRADING_PERSONAL_ACCOUNTS: "1" }).personalAccounts, true);
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "bb-accounts-off-"));
-  const file = path.join(root, "personal-accounts.json");
-  fs.writeFileSync(file, "must-not-read");
-  const token = "synthetic-account-disabled-token";
-  const server = createApiServer({ repoRoot: path.resolve("."), dataRoot: root, python: "unused", node: process.execPath }, { token, features: instanceFeatures({}) });
-  await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
-  const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
-  const headers = { Authorization: `Bearer ${token}`, "Content-Type": "application/json" };
-  try {
-    assert.equal((await fetch(base + "/features")).status, 401);
-    assert.deepEqual(await (await fetch(base + "/features", { headers })).json(), { personalAccounts: false });
-    assert.equal((await fetch(base + "/accounts", { headers })).status, 404);
-    assert.equal((await fetch(base + "/accounts", { headers, method: "POST", body: "{}" })).status, 404);
-    assert.equal(fs.readFileSync(file, "utf8"), "must-not-read");
-  } finally {
-    server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve()));
-    fs.rmSync(root, { recursive: true, force: true });
-  }
-});
-
-test("账户 HTTP 接口鉴权、校验、保存及重新读取，使用隔离虚构数据", async () => {
+test("账户默认可用且保留鉴权、校验、保存和重新读取，使用隔离虚构数据", async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "bb-account-api-"));
   const token = "synthetic-account-test-token";
-  const server = createApiServer({ repoRoot: path.resolve("."), dataRoot: root, python: "unused", node: process.execPath }, { token, features: { personalAccounts: true } });
+  const server = createApiServer({ repoRoot: path.resolve("."), dataRoot: root, python: "unused", node: process.execPath }, { token });
   await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
   const url = `http://127.0.0.1:${(server.address() as { port: number }).port}/accounts`;
   const headers = { Authorization: `Bearer ${token}`, "Content-Type": "application/json" };
   const post = (input: unknown) => fetch(url, { method: "POST", headers, body: JSON.stringify(input) });
   try {
     assert.equal((await fetch(url)).status, 401);
-    assert.deepEqual(await (await fetch(url.replace("/accounts", "/features"), { headers })).json(), { personalAccounts: true });
     assert.equal((await fetch(url, { method: "POST", headers: { ...headers, Origin: "https://foreign.invalid" }, body: "{}" })).status, 403);
     const initial = await (await fetch(url, { headers })).json();
     assert.equal(initial.accounts.length, 2);

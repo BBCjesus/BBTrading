@@ -47,7 +47,6 @@ $env:BBTRADING_API_PORT = "$($cfg.apiPort)"
 $env:BBTRADING_REMOTE = '0'
 $env:BBTRADING_LAN = '0'
 $env:BBTRADING_SCHEDULER = if ($PauseJobs -or $cfg.mode -eq 'test') { 'off' } else { "$($cfg.scheduler)" }
-$env:BBTRADING_PERSONAL_ACCOUNTS = if (($cfg.features.personalAccounts -is [bool]) -and $cfg.features.personalAccounts) { '1' } else { '0' }
 $env:PYTHONDONTWRITEBYTECODE = '1'
 $env:PYTHONIOENCODING = 'utf-8'
 & $node (Join-Path $app 'scripts\check-node.mjs')

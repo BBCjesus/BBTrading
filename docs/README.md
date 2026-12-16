@@ -18,7 +18,7 @@
 ## 当前状态
 
 - 唯一源码：`H:/Engineering/BBTrading/repository`；唯一正式实例：同级 `production`。
-- 稳定分支为 `main`，跟踪 `origin/main`；新增功能使用独立功能分支，经独立测试环境试用确认后合并和发布。私有仓库：https://github.com/BBCjesus/BBTrading 。
+- 自用稳定分支为 `bb`；`main` 暂保留原基线，后续再整理公开精简版，目前未交付公开版。自用新增功能经独立测试试用后合并回 bb 和发布；远端同步须具体授权。私有仓库：https://github.com/BBCjesus/BBTrading 。
 - 独立源码初始提交：`1bbb2c5ada7631b18ea921f755e922bf24fc49a3`，609 个文件；这是历史基线，最新状态以 Git 为准。
 - 已部署版本以 `production/releases/active.json` 为准，不能把 Git HEAD 当作已部署版本。
 - 核心为行情、资讯、投研和 AI；普通资讯接收开关当前暂停，见架构说明。

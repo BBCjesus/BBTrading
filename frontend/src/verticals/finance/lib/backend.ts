@@ -275,7 +275,6 @@ export type NewspaperModelSettings = {
 };
 
 export const backend = {
-  features: (signal?: AbortSignal) => call<{ personalAccounts: boolean }>("/features", { signal }),
   accounts: (signal?: AbortSignal) => call<AccountsState>("/accounts", { signal }),
   saveAccount: (change: AccountChange) => call<AccountsState>("/accounts", { method: "POST", body: JSON.stringify(change) }),
   newspaperModel: (signal?: AbortSignal) => call<NewspaperModelSettings>("/newspaper/model", { signal }),
