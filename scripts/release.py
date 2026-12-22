@@ -11,7 +11,7 @@ import subprocess
 
 SOURCE = Path(__file__).resolve().parents[1]
 ALLOWED = {'frontend','backend','research','calc','backtest','datasources','providers','knowledge','assets','scripts'}
-ROOT_FILES = {'bbtrading.config.json','LICENSE','THIRD_PARTY_NOTICES.md'}
+ROOT_FILES = {'bbtrading.config.json','LICENSE','LICENSE-BBLIFE.txt','THIRD_PARTY_NOTICES.md'}
 SKIP = {'node_modules','.git','.local','.runtime','.venv','__pycache__','.pytest_cache','.mypy_cache','test','tests'}
 
 def sha(path):

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ClipboardEvent, type CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState, type ClipboardEvent, type CSSProperties } from "react";
 import { Link } from "react-router-dom";
 import { Archive, ChevronDown, ChevronRight, Plus, Trash2 } from "lucide-react";
 import { defaultUrlTransform, type Components } from "react-markdown";
@@ -17,7 +17,8 @@ import { EventHorizonPanel } from "@/components/EventHorizonPanel";
 import { DecisionCalendar } from "@/components/DecisionCalendar";
 import { mergeCalendarEvents, parseCalendarAnswer, type CalendarDraft } from "@/lib/calendarImport";
 import { readReflectionTexts, ReflectionDiscipline, type ReflectionTexts } from "@/components/ReflectionDiscipline";
-import { compactMarkdownPreviewClassName, MarkdownEditor } from "@/components/MarkdownEditor";
+import { compactMarkdownPreviewClassName } from "@/components/MarkdownEditor";
+import { ParagraphMarkdownEditor } from "@/components/ParagraphMarkdownEditor";
 import { PositionPlans } from "@/components/PositionPlans";
 import { decisionAiContext, decisionAiContextSummary, resolveInvestmentAiMode, sendInvestmentAi, type AiModeChoice } from "@/lib/investmentAi";
 import { storageGet, storageSet } from "@/lib/storage";
@@ -27,6 +28,7 @@ const button = "rounded border border-border px-3 py-1.5 text-sm hover:border-pr
 const field = "rounded border border-border bg-background px-3 py-2 text-sm outline-none focus:border-primary";
 const imageType = /^image\/(png|jpeg|webp|gif)$/;
 const localImage = /^attachment:([a-f0-9-]{36})$/;
+const noteUrlTransform = (url: string, key: string) => key === "src" ? (localImage.test(url) ? url : "") : defaultUrlTransform(url);
 const activeDecisionKey = "bb-investment-workspace:active-decision";
 
 type QuestionRecord = { id: string; messageIndex: number; question: string; answer: string; createdAt?: number; executionMode?: "direct" | "agent"; pending: boolean };
@@ -61,7 +63,7 @@ function readImage(file: File): Promise<string> {
   });
 }
 
-function NoteArea({ decision, update }: {
+export function NoteArea({ decision, update }: {
   decision: Decision;
   update: (change: (current: Decision) => Decision) => void;
 }) {
@@ -92,7 +94,7 @@ function NoteArea({ decision, update }: {
     }));
     setClipboardStatus("已将文字追加到笔记末尾");
   }
-  const components: Components = { ...noRemoteImages,
+  const components = useMemo<Components>(() => ({ ...noRemoteImages,
     img: ({ src, alt }) => {
       const id = typeof src === "string" ? localImage.exec(src)?.[1] : undefined;
       const image = id ? decision.images[id] : undefined;
@@ -100,7 +102,7 @@ function NoteArea({ decision, update }: {
         ? <img src={image} alt={alt || "已贴入图片"} className="my-2 max-h-[32rem] max-w-full rounded object-contain" />
         : <span className="text-muted-foreground">[图片未加载：{alt || "图片"}]</span>;
     },
-  };
+  }), [decision.images]);
 
   async function paste(event: ClipboardEvent<HTMLTextAreaElement>, setDraft: (value: string) => void) {
     const files = [...event.clipboardData.files].filter(file => file.type.startsWith("image/"));
@@ -136,11 +138,11 @@ function NoteArea({ decision, update }: {
         <button type="button" disabled={!value.trim()} className={button} onClick={() => void copyNote()}>复制笔记</button>
       </div>
     </header>
-    <MarkdownEditor label={title + " Markdown"} value={value}
+    <ParagraphMarkdownEditor label={title + " Markdown"} value={value}
       onChange={text => update(current => ({ ...current, notes: { ...current.notes, decision: text } }))}
       onPaste={(event, setDraft) => void paste(event, setDraft)} onPreviewPaste={pastePreview} components={components}
       previewClassName={compactMarkdownPreviewClassName}
-      urlTransform={(url, key) => key === "src" ? (localImage.test(url) ? url : "") : defaultUrlTransform(url)} />
+      urlTransform={noteUrlTransform} />
     {imageError && <p className="px-3 pb-2 text-xs text-destructive" role="alert">{imageError}</p>}
     {clipboardStatus && <p className="px-3 pb-2 text-xs text-muted-foreground" role="status">{clipboardStatus}</p>}
   </section>;

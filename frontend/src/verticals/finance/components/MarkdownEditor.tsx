@@ -40,7 +40,7 @@ function rehypeHighlight() {
   };
 }
 
-type MarkdownEditorProps = {
+export type MarkdownEditorProps = {
   label: string;
   value: string;
   onChange: (value: string) => void;
@@ -50,6 +50,14 @@ type MarkdownEditorProps = {
   onPreviewPaste?: ComponentProps<"div">["onPaste"];
   previewClassName?: string;
 };
+
+export function MarkdownPreview({ value, components = noRemoteImages, urlTransform }: Pick<MarkdownEditorProps, "value" | "components" | "urlTransform">) {
+  return <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeHighlight]}
+    components={{ ...noRemoteImages, ...components, mark: ({ node, children }) => {
+      const color = String(node?.properties?.dataColor ?? "yellow");
+      return <mark className={highlightColors[color as keyof typeof highlightColors] ?? highlightColors.yellow}>{children}</mark>;
+    } }} urlTransform={urlTransform}>{value}</ReactMarkdown>;
+}
 
 export function MarkdownEditor({ label, value, onChange, components = noRemoteImages, urlTransform, onPaste, onPreviewPaste, previewClassName = "" }: MarkdownEditorProps) {
   const [editing, setEditing] = useState(false);
@@ -170,10 +178,6 @@ export function MarkdownEditor({ label, value, onChange, components = noRemoteIm
     : <div aria-label={label} role="textbox" aria-multiline="true" tabIndex={0}
         className={"prose prose-sm min-h-0 max-w-none flex-1 cursor-text overflow-auto break-words p-3 leading-7 dark:prose-invert [&_mark]:rounded-sm [&_mark]:px-0.5 [&_mark]:text-inherit " + previewClassName}
         onPaste={onPreviewPaste} onClick={() => setEditing(true)} onKeyDown={event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setEditing(true); } }}>
-        {value.trim() ? <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeHighlight]}
-          components={{ ...noRemoteImages, ...components, mark: ({ node, children }) => {
-            const color = String(node?.properties?.dataColor ?? "yellow");
-            return <mark className={highlightColors[color as keyof typeof highlightColors] ?? highlightColors.yellow}>{children}</mark>;
-          } }} urlTransform={urlTransform}>{value}</ReactMarkdown> : null}
+        {value.trim() ? <MarkdownPreview value={value} components={components} urlTransform={urlTransform} /> : null}
       </div>;
 }

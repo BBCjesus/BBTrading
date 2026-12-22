@@ -26,11 +26,13 @@ class ReleaseTests(unittest.TestCase):
         self.patcher=patch.object(release,'SOURCE',self.source); self.patcher.start(); self.addCleanup(self.patcher.stop)
 
     def test_payload_excludes_private_files_dependencies_and_tests(self):
+        (self.source/'LICENSE-BBLIFE.txt').write_text('synthetic license notice')
         for name in ['.env','.env.local','auth.json','credentials.json','api.token','private.key','test_example.py']:
             (self.source/'backend'/name).write_text('synthetic private placeholder')
         (self.source/'backend/.env.example').write_text('EXAMPLE=')
         names={rel.as_posix() for _,rel in release.payload()}
         self.assertIn('backend/.env.example',names)
+        self.assertIn('LICENSE-BBLIFE.txt',names)
         self.assertTrue(all('placeholder' not in path for path in names))
         for name in ['.env','.env.local','auth.json','credentials.json','api.token','private.key','test_example.py']:
             self.assertNotIn('backend/'+name,names)
