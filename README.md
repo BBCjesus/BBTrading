@@ -6,7 +6,7 @@
 
 当前维护全功能自用版，账户模块内置，无需实例功能开关；业务数据独立保存在当前实例。现有事件视界、日历、感悟纪律及投研 GPT 工作流保持可用。
 
-本机工程根为 `H:/Engineering/BBTrading`。`repository` 是唯一开发源码；日常使用运行 `production/启动BBTrading.cmd`。正式地址为 `http://127.0.0.1:5931`，API 只监听本机 `8766`。源码修改不会自动发布到正式实例。
+本机工程根为 `H:/Engineering/BBTrading`。开发源码位于下述独立工作树；日常使用运行 `production/启动BBTrading.cmd`。正式地址为 `http://127.0.0.1:5931`，API 只监听本机 `8766`。源码修改不会自动发布到正式实例。
 
 前端在 `frontend`，本机研究服务在 `backend`；`research` 保存研究方法及运行所需技能资源；计算、回测、数据源和模型模板各有明确目录。版本由 `backend/package.json` 提供，当前独立工程基线为 1.0.0。
 
@@ -15,6 +15,12 @@
 开发与验证见 [DEVELOPMENT](docs/DEVELOPMENT.md)，工程边界见 [ARCHITECTURE](docs/ARCHITECTURE.md)，运行与发布见 [DEPLOYMENT](docs/DEPLOYMENT.md)，保护与恢复见 [BACKUP](docs/BACKUP.md)。第三方许可见 LICENSE 与 THIRD_PARTY_NOTICES.md。
 
 源码以独立 Git 历史管理，依赖版本保持不变。Git 不部署正式实例；远端配置与同步状态以实际 Git 输出为准。
+
+## 开发目录（2026-12-16）
+
+源码按独立工作树维护：`H:/Engineering/BBTrading/repository` 保留 `main`；`H:/Engineering/BBTrading/bb-worktree` 用于 `bb` 自用完整版；`H:/Engineering/BBTrading/public-worktree` 用于 `feature/public-lite` 精简版开发，经确认后合并到 `main`。各聊天只修改绑定的工作树，不自动合并或推送。
+
+测试必须显式绑定当前工作树、独立配置、虚构数据、构建产物和端口；旧 scripts/start-instance.ps1 的 test 模式默认指向 repository（main），不得直接用它验证 bb 或精简版。此次目录迁移未安装依赖、未启动测试、未修改正式实例或数据；正式发布仍需具体授权。
 
 ## 维护入口
 

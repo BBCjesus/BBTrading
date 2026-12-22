@@ -17,7 +17,9 @@
 
 ## 当前状态
 
-- 唯一源码：`H:/Engineering/BBTrading/repository`；唯一正式实例：同级 `production`。
+- 源码按独立工作树维护：`H:/Engineering/BBTrading/repository` 保留 `main`；`H:/Engineering/BBTrading/bb-worktree` 用于 `bb` 自用完整版；`H:/Engineering/BBTrading/public-worktree` 用于 `feature/public-lite` 精简版开发，经确认后合并到 `main`。各聊天只修改绑定的工作树，不自动合并或推送。
+- 测试必须显式绑定当前工作树、独立配置、虚构数据、构建产物和端口；旧 scripts/start-instance.ps1 的 test 模式默认指向 repository（main），不得直接用它验证 bb 或精简版。此次目录迁移未安装依赖、未启动测试、未修改正式实例或数据；正式发布仍需具体授权。
+- 唯一正式实例：`H:/Engineering/BBTrading/production`；当前正式使用 bb，版本以现役发布清单为准。
 - 自用稳定分支为 `bb`；`main` 暂保留原基线，后续再整理公开精简版，目前未交付公开版。自用新增功能经独立测试试用后合并回 bb 和发布；远端同步须具体授权。私有仓库：https://github.com/BBCjesus/BBTrading 。
 - 独立源码初始提交：`1bbb2c5ada7631b18ea921f755e922bf24fc49a3`，609 个文件；这是历史基线，最新状态以 Git 为准。
 - 已部署版本以 `production/releases/active.json` 为准，不能把 Git HEAD 当作已部署版本。

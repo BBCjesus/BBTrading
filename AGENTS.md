@@ -4,13 +4,19 @@
 
 ## 接手先读
 
-先读 README、[维护文档入口](docs/README.md)，再按任务读相关文档和代码。唯一源码为 `H:/Engineering/BBTrading/repository`；涉及正式实例时核对 `production/releases/active.json` 和相关报告，不能把 Git HEAD 当作运行版本。不要自动读取或输出真实 config、API Key、Token、Cookie、浏览器私人正文或 CLI 登录文件。
+先读 README、[维护文档入口](docs/README.md)，再按任务读相关文档和代码。开发目录以下述独立工作树约定为准；涉及正式实例时核对 `production/releases/active.json` 和相关报告，不能把 Git HEAD 当作运行版本。不要自动读取或输出真实 config、API Key、Token、Cookie、浏览器私人正文或 CLI 登录文件。
+
+## 独立工作树约定（2026-12-16，优先于旧路径和分支描述）
+
+源码按独立工作树维护：`H:/Engineering/BBTrading/repository` 保留 `main`；`H:/Engineering/BBTrading/bb-worktree` 用于 `bb` 自用完整版；`H:/Engineering/BBTrading/public-worktree` 用于 `feature/public-lite` 精简版开发，经确认后合并到 `main`。各聊天只修改绑定的工作树，不自动合并或推送。
+
+测试必须显式绑定当前工作树、独立配置、虚构数据、构建产物和端口；旧 scripts/start-instance.ps1 的 test 模式默认指向 repository（main），不得直接用它验证 bb 或精简版。此次目录迁移未安装依赖、未启动测试、未修改正式实例或数据；正式发布仍需具体授权。
 
 ## 当前架构与边界
 
 - 核心是行情、资讯、投研、AI。前端入口 `frontend/src/main.tsx`，路由 `frontend/src/verticals/finance/liteRouter.tsx`；后端入口 `backend/src/api.ts`。
 - React/TypeScript/Vite 前端，本机 Node/TypeScript API，Python 按需子进程；不引入无需求的数据库、微服务、常驻服务或公网能力。
-- repository 是唯一源码；production/app 是发布载荷，不日常修改或反向覆盖源码。production/config、data、.browser-backups、runtime、.venv、logs、releases 各自独立。
+- 开发源码按独立工作树维护；production/app 是发布载荷，不日常修改或反向覆盖源码。production/config、data、.browser-backups、runtime、.venv、logs、releases 各自独立。
 - 当前没有 SQLite 主数据库。业务文件在 production/data；决策卡及卡内内容主要在浏览器 IndexedDB，AI 配置与部分状态在 localStorage。Git、业务文件和浏览器备份互不替代。
 - 个人账户入口 `/accounts`，预置币安（USDT）和 A 股（CNY）；按北京时间月份汇总出入金、净投入及用户按账单填写的已实现净盈亏，不包含持仓浮盈浮亏，不通过资金流或资产估值推算盈利。数据保存在实例 `data/personal-accounts.json`，金额使用整数百分之一单位，各币种独立核算。旧期初和资产记录保留；保存月度盈亏使用格式版本 3，正式升级须保护旧数据及载荷，不能仅回退旧载荷读取新格式。维护说明见 `docs/ACCOUNTS.md`。
 - 当前优先维护全功能自用版，稳定分支名为 `bb`。账户模块为内置功能，已移除实例开关、导航过滤及页面/接口功能拦截；普通 API 鉴权保持。事件视界、日历、感悟纪律及现有投研 GPT 工作流照常使用，不新增公开版回答限制。私密记录不入 Git，不复制测试记录到正式数据。
