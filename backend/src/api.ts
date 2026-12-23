@@ -15,7 +15,8 @@ import { readAccounts, updateAccounts } from "./finance/personal_accounts.ts";
 import { boardData } from "./finance/market_board.ts";
 import {NEWS_RECEIVING_PAUSED,newsData,newsWatch} from "./finance/news_hub.ts";
 import { readNewsArchive, startNewsArchive } from "./finance/news_archive.ts";
-import { readNewspaper, readNewspaperBriefs, readNewspaperModel, saveNewspaperModel, startNewspaper } from "./finance/newspaper.ts";
+import { readNewspaper, readNewspaperBriefs, readNewspaperModel, saveNewspaperModel, generateNewspaper, newspaperBusy, NewspaperError } from "./finance/newspaper.ts";
+import { readNewspaperPlan, saveNewspaperPlan, startNewspaperPlan, PublicationPlanError } from "./finance/newspaper_plan.ts";
 import {cachedJin10,jin10Kind,refreshJin10} from "./finance/jin10.ts";
 import { productVersion } from "./version.ts";
 import http from "node:http";
@@ -210,6 +211,24 @@ export function createApiServer(ctx: ServiceContext, opts: { token: string; cook
         return send(res, 200, writeBrowserBackup(ctx, body));
       }
       if (req.method === "GET" && url.pathname === "/newspaper") return send(res, 200, readNewspaper(ctx));
+      if (url.pathname === "/newspaper/plan") {
+        try {
+          if(req.method === "GET")return send(res,200,readNewspaperPlan(ctx));
+          if(req.method === "POST"){
+            if(newspaperBusy(ctx))return send(res,409,{error:"newspaper_busy",message:"请等待本次出刊结束后再修改计划。"});
+            const body=await readBody(req,4096);
+            return send(res,200,saveNewspaperPlan(ctx,body,body.enabled===true?Boolean(readNewspaperModel(ctx).selection):false));
+          }
+        } catch(error){return send(res,400,{error:"invalid_newspaper_plan",message:error instanceof PublicationPlanError?error.message:"出刊计划无法读取或保存。"});}
+      }
+      if (req.method === "POST" && url.pathname === "/newspaper/generate") {
+        try {
+          const body = await readBody(req, 4096);
+          if (Object.keys(body).some(key => !["edition","start","end"].includes(key))) return send(res, 400, {error:"bad_request",message:"仅接受刊物类型与时间范围，不接受模型或资料覆盖。"});
+          const result = generateNewspaper(ctx, body.edition,body.start!==undefined||body.end!==undefined?{range:{start:body.start,end:body.end}}:{});
+          return send(res, result.started ? 202 : 200, result);
+        } catch (error) { return send(res, 400, {error:error instanceof NewspaperError?error.code:"newspaper_failed",message:error instanceof NewspaperError?error.message:"出刊请求未完成，请检查出刊AI配置后重试。"}); }
+      }
       if (req.method === "GET" && url.pathname === "/newspaper/briefs") return send(res, 200, readNewspaperBriefs(ctx));
       if (url.pathname === "/newspaper/model") {
         if (req.method === "GET") return send(res, 200, readNewspaperModel(ctx));
@@ -566,13 +585,14 @@ async function main(): Promise<void> {
   loadSavedAgentPaths(ctx.dataRoot);
   const tk = resolveToken(ctx);
   const srv = createApiServer(ctx, { token: tk.token, cookieLogin: loopback });
+  // The newspaper plan is independently opt-in; other background channels retain their existing gate.
+  srv.once("close", startNewspaperPlan(ctx, { canStart: () => true, busy: () => newspaperBusy(ctx), generate: slot => generateNewspaper(ctx, slot.edition, { slot, automatic: true }) }));
   // 资讯暂停期间，旧版提醒也不能在后台取公司公告。
   if (!NEWS_RECEIVING_PAUSED && process.env.BBTRADING_SCHEDULER !== "off") startScheduler(ctx);
   // 🔴 打印**实际绑上的端口**,不是请求的那个 —— `--port 0` 时请求的是 0,
   //    调用方（桌面外壳）就是靠这一行知道该连哪儿的
   srv.listen(port, host, () => {
     if (process.env.BBTRADING_SCHEDULER !== "off") {
-      srv.once("close", startNewspaper(ctx));
       srv.once("close", startNewsArchive(ctx));
     }
     // 🔴 **整行都用实际端口**。只改前半段的话,给用户点的那个登录链接仍然写着 `:0`,

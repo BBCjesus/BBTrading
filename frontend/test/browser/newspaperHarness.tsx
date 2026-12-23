@@ -1,0 +1,22 @@
+import { createRoot } from "react-dom/client";
+import { BrowserRouter } from "react-router-dom";
+import { NewspaperDesk } from "../../src/verticals/finance/components/NewspaperDesk";
+import "../../src/index.css";
+const state = { posts: 0, generations: 0, plan: JSON.parse(sessionStorage.getItem("synthetic-paper-plan") ?? '{"enabled":false,"hours":6,"anchor":"06:00"}'), task: null as any, range: null as any };
+(window as any).paperTest = state;
+window.fetch = async (input, options) => {
+ const url=new URL(String(input),location.href),body=options?.body?JSON.parse(String(options.body)):null;
+ if(url.pathname==='/api/newspaper/model') return Response.json({selection:{provider:'cli-codex',model:'gpt-6.1-sol'},options:[],locked:false});
+ if(url.pathname==='/api/newspaper/plan') {
+  if(body){state.plan=body;sessionStorage.setItem('synthetic-paper-plan',JSON.stringify(body));}
+  return Response.json({plan:state.plan,perDay:24/state.plan.hours,nextTime:'2026-12-23 18:00',lastAttempt:null,previews:{}});
+ }
+ if(url.pathname==='/api/newspaper')return Response.json({issues:[],manual:state.task,status:{state:'手动出刊'}});
+ if(url.pathname==='/api/newspaper/generate') {
+  state.posts++;const existing=JSON.stringify(body)===JSON.stringify(state.range);state.range=body;if(!existing)state.generations++;
+  state.task={id:'synthetic-task',edition:body.edition,state:'completed',startedAt:Date.now(),message:'虚构验证：已完成，未调用模型'};
+  return Response.json({started:!existing,existing,task:state.task});
+ }
+ throw Error('Unexpected test request: '+url.pathname);
+};
+createRoot(document.getElementById('root')!).render(<BrowserRouter><p>隔离验证 · 使用虚构配置，所有按钮均不调用真实模型</p><NewspaperDesk/></BrowserRouter>);

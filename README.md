@@ -12,6 +12,8 @@
 
 真实配置、令牌、业务数据、浏览器导出、环境与日志都位于源码树外。决策卡仍在浏览器 IndexedDB 中；Git 和服务器业务文件都不能替代浏览器备份。浏览器模型凭据保留在原浏览器本地存储，不进入业务导出。
 
+报纸支持手动选择时间范围和默认关闭的自动出刊计划，按独立保存的出刊 AI 配置生成；周期、额度及数据边界见 [出刊说明](docs/NEWSPAPER.md)。
+
 开发与验证见 [DEVELOPMENT](docs/DEVELOPMENT.md)，工程边界见 [ARCHITECTURE](docs/ARCHITECTURE.md)，运行与发布见 [DEPLOYMENT](docs/DEPLOYMENT.md)，保护与恢复见 [BACKUP](docs/BACKUP.md)。第三方许可见 LICENSE 与 THIRD_PARTY_NOTICES.md。
 
 源码以独立 Git 历史管理，依赖版本保持不变。Git 不部署正式实例；远端配置与同步状态以实际 Git 输出为准。

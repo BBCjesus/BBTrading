@@ -14,6 +14,8 @@ type Story = {
 };
 
 export type NewspaperIssue = {
+  generatedAt?: string;
+  writer?: { provider: string; model: string };
   id: string;
   edition: Edition;
   publishedAt: string;
