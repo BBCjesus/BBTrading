@@ -86,6 +86,14 @@ try {
   assert.equal(await evaluate("window.paperTest.range.start"),'2026-12-23T00:00:00.000Z');
   assert.equal(await evaluate("window.paperTest.range.end"),'2026-12-23T02:00:00.000Z');
   await range();await click('确认生成');assert.equal(await evaluate("window.paperTest.generations"),1);
+  for(const name of ['日报','周报']) {
+    await click(name);
+    assert.equal(await evaluate("document.querySelector('[aria-label=自动出刊]')"),null);
+    assert.equal(await evaluate("document.querySelector('[aria-label=出刊周期]')"),null);
+    assert.ok(await evaluate("[...document.querySelectorAll('button')].some(x=>x.textContent==='手动选择范围')"));
+    await click('手动选择范围');assert.equal(await evaluate("Boolean(document.querySelector('dialog[open]'))"),true);await click('取消');
+  }
+  await click('时报');assert.equal(await evaluate("document.querySelector('[aria-label=出刊周期]').value"),'2');
   assert.deepEqual(browserErrors,[]);
   const report={defaultOff:true,sixCycles:true,enableRequiresConfirmation:true,enableDoesNotGenerate:true,persistence:true,cycleDoesNotEnable:true,cancelDoesNotGenerate:true,rangeTimezone:true,manualSubmission:true,deduplication:true,syntheticOnly:true,browserErrors};
   await fs.writeFile(path.join(artifacts,'report.json'),JSON.stringify(report,null,2));console.log(JSON.stringify(report));

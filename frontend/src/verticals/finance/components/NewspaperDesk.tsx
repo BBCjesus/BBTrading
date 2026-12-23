@@ -122,8 +122,10 @@ export function NewspaperDesk() {
       </div>
       <span className="ml-auto text-xs text-muted-foreground">出刊模型：{currentModel}</span>
       <Link className="text-xs text-primary hover:underline" to="/settings/ai?type=newspaper">配置出刊 AI</Link>
-      <label className="flex items-center gap-2 text-xs text-muted-foreground"><input type="checkbox" role="switch" aria-label="自动出刊" checked={plan?.plan.enabled??false} disabled={!plan||!configured||running||submitting||savingCycle} onChange={event=>void toggleAutomatic(event.target.checked)} className="accent-primary"/>自动出刊</label>
-      <label className="flex items-center gap-2 text-xs text-muted-foreground">出刊周期<select aria-label="出刊周期" className="rounded border border-border bg-background px-2 py-1.5" disabled={!plan||running||submitting||savingCycle||edition.id==='weekly'} value={plan?.plan.hours??6} onChange={event=>void changeCycle(Number(event.target.value))}>{[1,2,4,6,12,24].map(hours=><option key={hours} value={hours}>{hours}小时</option>)}</select></label>
+      {edition.id==='hourly'&&<>
+        <label className="flex items-center gap-2 text-xs text-muted-foreground"><input type="checkbox" role="switch" aria-label="自动出刊" checked={plan?.plan.enabled??false} disabled={!plan||!configured||running||submitting||savingCycle} onChange={event=>void toggleAutomatic(event.target.checked)} className="accent-primary"/>自动出刊</label>
+        <label className="flex items-center gap-2 text-xs text-muted-foreground">出刊周期<select aria-label="出刊周期" className="rounded border border-border bg-background px-2 py-1.5" disabled={!plan||running||submitting||savingCycle} value={plan?.plan.hours??6} onChange={event=>void changeCycle(Number(event.target.value))}>{[1,2,4,6,12,24].map(hours=><option key={hours} value={hours}>{hours}小时</option>)}</select></label>
+      </>}
       <button type="button" disabled={!configured || !plan || submitting || running || savingCycle} onClick={() => {setGenerationError("");setChoosingRange(true);}} className="rounded border border-primary px-3 py-1.5 text-sm text-primary disabled:opacity-50">{submitting ? "正在提交…" : running ? "正在出刊…" : "手动选择范围"}</button>
       {issue && <label className="flex items-center gap-2 text-xs text-muted-foreground">
         往期
