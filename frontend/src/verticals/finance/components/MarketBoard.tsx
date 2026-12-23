@@ -5,31 +5,35 @@ import { intradayAverage, marketChartOption, parseMaPeriods } from "@/lib/market
 import { usePalette } from "@/components/ui/chartPalette";
 import { WatchSymbolSearch, type WatchCandidate } from "@/components/WatchSymbolSearch";
 const Chart = lazy(async () => ({ default: (await import("@/components/ui/EChart")).EChart }));
-export const MARKET_GROUPS = ["A股/港股", "海外", "币安合约", "商品宏观"] as const;
+export const MARKET_GROUPS = ["A股", "亚太", "美股", "币安合约", "商品宏观"] as const;
 type MarketGroupName = (typeof MARKET_GROUPS)[number];
 const groupSources: Record<MarketGroupName, string[]> = {
- "A股/港股": ["A股", "港股"], "海外": ["美股", "海外"],
+ "A股": ["A股"], "亚太": ["港股", "海外"], "美股": ["美股"],
  "商品宏观": ["商品宏观"], "币安合约": ["币安合约"],
 };
 type CustomMarketItem = { symbol: string; name: string; kind: WatchCandidate["kind"]; group: MarketGroupName };
 type GlobalMarketConfig = { hidden: string[]; custom: CustomMarketItem[] };
 const GLOBAL_MARKET_CONFIG_KEY = "bb-global-market-config:v1";
-function readGlobalMarketConfig(): GlobalMarketConfig {
+export function readGlobalMarketConfig(): GlobalMarketConfig {
  try {
   const raw = JSON.parse(storageGet(GLOBAL_MARKET_CONFIG_KEY) ?? "null");
   if (!raw || typeof raw !== "object") return { hidden: [], custom: [] };
   const hidden = Array.isArray(raw.hidden) ? raw.hidden.filter((key: unknown): key is string => typeof key === "string") : [];
-  const custom = Array.isArray(raw.custom) ? raw.custom.filter((item: unknown): item is CustomMarketItem => {
-   if (!item || typeof item !== "object") return false;
+  const custom = Array.isArray(raw.custom) ? raw.custom.flatMap((item: unknown): CustomMarketItem[] => {
+   if (!item || typeof item !== "object") return [];
    const value = item as CustomMarketItem;
-   return typeof value.symbol === "string" && typeof value.name === "string" && ["stock","index","contract"].includes(value.kind) && MARKET_GROUPS.includes(value.group);
+   const oldGroup = String(value.group);
+   const group = oldGroup === "A股/港股" ? (/^hk|\.HK$/i.test(value.symbol) ? "亚太" : "A股")
+    : oldGroup === "海外" ? (["N225","KS200"].includes(value.symbol) ? "亚太" : "美股") : oldGroup;
+   return typeof value.symbol === "string" && typeof value.name === "string" && ["stock","index","contract"].includes(value.kind) && MARKET_GROUPS.includes(group as MarketGroupName)
+    ? [{ ...value, group: group as MarketGroupName }] : [];
   }) : [];
   return { hidden, custom };
  } catch { return { hidden: [], custom: [] }; }
 }
 export type Item = { key: string; name: string; price: number | null; change: number | null; change_pct: number | null; quote_time: string | number | null; source: string; note: string; marketGroup?: MarketGroupName; volume?: number; previous_volume?: number; volume_change_pct?: number; volume_unit?: string; volume_note?: string; volume_source?: string; volume_date?: number; previous_volume_date?: number; funding_rate?: number; mark_price?: number };
 export type Plot = { bars: (number | null)[][]; source?: string; session_dates?: string[]; interval_minutes?: number; previous_close?: number; coverage_note?: string; error?: string };
-const tone = (x: number | null, group: string) => x == null || x === 0 ? "text-muted-foreground" : (x > 0) === !["A股","港股","A股/港股"].includes(group) ? "text-success" : "text-danger";
+const tone = (x: number | null, group: string, symbol = "") => x == null || x === 0 ? "text-muted-foreground" : (x > 0) === !(["A股","港股","A股/港股"].includes(group) || group === "亚太" && /^hk|\.HK$/i.test(symbol)) ? "text-success" : "text-danger";
 const number = (x: number | null) => x == null ? "—" : x.toLocaleString("zh-CN", { maximumFractionDigits: 3 });
 const signed = (x: number | null) => x == null ? "—" : `${x > 0 ? "+" : ""}${number(x)}`;
 const difference = (value: number | null | undefined, base: number | null | undefined) =>
@@ -42,7 +46,7 @@ export async function request<T>(params: Record<string, string>, signal: AbortSi
 export function MarketBoard() {
  const [refresh, setRefresh] = useState(0), [selected, setSelected] = useState<Item | null>(null);
  const [config,setConfig]=useState<GlobalMarketConfig>(readGlobalMarketConfig),[manage,setManage]=useState(false);
- const [addGroup,setAddGroup]=useState<MarketGroupName>("A股/港股"),[code,setCode]=useState(""),[candidate,setCandidate]=useState<WatchCandidate|null>(null),[configError,setConfigError]=useState("");
+ const [addGroup,setAddGroup]=useState<MarketGroupName>("A股"),[code,setCode]=useState(""),[candidate,setCandidate]=useState<WatchCandidate|null>(null),[configError,setConfigError]=useState("");
  useEffect(()=>storageSet(GLOBAL_MARKET_CONFIG_KEY,JSON.stringify(config)),[config]);
  function addGlobalItem(){
   if(!candidate){setConfigError("请先从搜索结果中选择一个标的。");return;}
@@ -212,8 +216,8 @@ function MarketGroup({group,refresh,select,manage,customItems,hiddenSymbols,onRe
    {items.map(i=><div key={i.key} className="group relative min-w-0">
     <button onClick={()=>select({...i,marketGroup:group})} title={`${i.source} · ${timestamp(i.quote_time)} · ${i.note}`} className="min-w-0 w-full rounded px-2 py-1.5 text-left hover:bg-muted/40 focus-visible:outline-primary">
     <p className={`truncate text-[11px] ${group==="币安合约"?"font-semibold":""}`}>{i.name}</p>
-    <p className={`mt-0.5 font-mono text-[15px] font-semibold tabular-nums ${tone(i.change_pct,group)}`}>{number(i.price)}{i.key==="TNX"&&i.price!==null?"%":""}</p>
-    <p className={`mt-0.5 font-mono text-[10px] ${tone(i.change_pct,group)}`}>{signed(i.change)} <span className="ml-1">{i.key==="TNX"?"百分点":i.change_pct==null?"—":`${signed(i.change_pct)}%`}</span></p>
+    <p className={`mt-0.5 font-mono text-[15px] font-semibold tabular-nums ${tone(i.change_pct,group,i.key)}`}>{number(i.price)}{i.key==="TNX"&&i.price!==null?"%":""}</p>
+    <p className={`mt-0.5 font-mono text-[10px] ${tone(i.change_pct,group,i.key)}`}>{signed(i.change)} <span className="ml-1">{i.key==="TNX"?"百分点":i.change_pct==null?"—":`${signed(i.change_pct)}%`}</span></p>
     <p className="mt-0.5 truncate text-[9px] text-muted-foreground">{i.price===null?"暂未取到行情":timestamp(i.quote_time)}</p>
     </button>
     {manage&&<button type="button" aria-label={`从全球市场移除${i.name}`} title="从全球市场移除" onClick={()=>onRemove(i.key)} className="absolute right-1 top-1 z-10 grid h-5 w-5 place-items-center rounded-full border border-border bg-card text-muted-foreground shadow hover:border-destructive hover:text-destructive"><X className="h-3 w-3"/></button>}
@@ -226,7 +230,7 @@ function MarketGroup({group,refresh,select,manage,customItems,hiddenSymbols,onRe
 export function Details({ item, close }: { item: Item; close: ()=>void }) {
  const dialog = useRef<HTMLDialogElement>(null);
  const palette = usePalette();
- const greenUp = item.marketGroup === "海外" || item.marketGroup === "币安合约";
+ const greenUp = item.marketGroup === "美股" || item.marketGroup === "币安合约" || item.marketGroup === "亚太" && !/^hk|\.HK$/i.test(item.key);
  const chartPalette = useMemo(() => greenUp ? { ...palette, rise: palette.fall, fall: palette.rise } : palette, [palette, greenUp]);
  const [zoom,setZoom] = useState<{start:number;end:number}|null>(null);
  const [hoverIndex,setHoverIndex] = useState<number | null>(null);
@@ -284,7 +288,7 @@ export function Details({ item, close }: { item: Item; close: ()=>void }) {
       const move = column === 5 && value != null ? difference(active?.[2], active?.[1]) : difference(value, previousClose);
       return <div key={label} className="flex justify-between gap-2">
        <dt className="shrink-0 text-muted-foreground">{label}</dt>
-       <dd className={`flex flex-wrap items-baseline justify-end gap-x-3 text-right font-medium ${tone(move, cardMarket)}`}>
+       <dd className={`flex flex-wrap items-baseline justify-end gap-x-3 text-right font-medium ${tone(move, cardMarket, item.key)}`}>
         {column === 2 && closePercent != null && <span className="whitespace-nowrap text-[11px]">
          {closePercent > 0 ? "+" : ""}{closePercent.toFixed(2)}%
         </span>}
