@@ -14,6 +14,8 @@
 
 报纸支持手动选择时间范围和默认关闭的自动出刊计划，按独立保存的出刊 AI 配置生成；周期、额度及数据边界见 [出刊说明](docs/NEWSPAPER.md)。
 
+设置分为数据与备份、AI 设置、行情与资讯、帮助和关于。完整应用备份合并本机白名单业务文件与当前浏览器数据，包含个人账户、决策卡及感悟纪律；模型凭据和出刊计划独立保留。导入、撤销和旧备份兼容边界见 [设置与完整备份](docs/SETTINGS_BACKUP.md)。
+
 开发与验证见 [DEVELOPMENT](docs/DEVELOPMENT.md)，工程边界见 [ARCHITECTURE](docs/ARCHITECTURE.md)，运行与发布见 [DEPLOYMENT](docs/DEPLOYMENT.md)，保护与恢复见 [BACKUP](docs/BACKUP.md)。第三方许可见 LICENSE 与 THIRD_PARTY_NOTICES.md。
 
 源码以独立 Git 历史管理，依赖版本保持不变。Git 不部署正式实例；远端配置与同步状态以实际 Git 输出为准。

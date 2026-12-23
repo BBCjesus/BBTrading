@@ -1,4 +1,3 @@
-import { AiPageProvider } from "../../core/ai/pageContext";
 import { createBrowserRouter, Navigate } from "react-router-dom";
 import { RouteErrorPage } from "../../core/components/RouteErrorPage";
 import { LiteLayout } from "@/components/layout/LiteLayout";
@@ -15,11 +14,8 @@ export const router = createBrowserRouter([
       { path: "/news", lazy: async () => ({ Component: (await import("@/pages/News")).News }) },
       { path: "/investment", lazy: async () => ({ Component: (await import("@/pages/DecisionWorkspace")).DecisionWorkspace }) },
       { path: "/accounts", lazy: async () => ({ Component: (await import("@/pages/Accounts")).Accounts }) },
-      { path: "/settings", element: <Navigate replace to="/settings/ai" /> },
-      { path: "/settings/ai", lazy: async () => {
-        const { AiSettingsPage } = await import("@/pages/Settings");
-        return { Component: () => <AiPageProvider><AiSettingsPage /></AiPageProvider> };
-      } },
+      { path: "/settings", element: <Navigate replace to="/settings/data" /> },
+      ...["/settings/data", "/settings/ai", "/settings/sources", "/settings/help", "/settings/about"].map(path => ({ path, lazy: async () => ({ Component: (await import("@/pages/SettingsHome")).SettingsHome }) })),
       { path: "/investment/ai", element: <Navigate replace to="/settings/ai?type=investment" /> },
       { path: "/news/ai", element: <Navigate replace to="/settings/ai?type=newspaper" /> },
       { path: "/about", lazy: async () => ({ Component: (await import("@/pages/About")).About }) },

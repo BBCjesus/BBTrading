@@ -45,7 +45,10 @@ export function readNewsArchive(ctx: Context, mode: string, symbol = ""): Archiv
   return { items: weeks.flatMap(week => week.items), lastSynced: Math.max(...weeks.map(week => week.lastSynced)) };
 }
 
-export function startNewsArchive(ctx: Context, loadNews = newsData) {
+const activeArchives = new Set<string>();
+export const newsArchiveBusy = (ctx: Context) => activeArchives.has(ctx.dataRoot);
+
+export function startNewsArchive(ctx: Context, loadNews = newsData, canWrite = () => true) {
   let busy = false;
   let stopped = false;
   async function sync(key: string, query: Record<string, string>, now: number, refreshAfter: number) {
@@ -53,7 +56,7 @@ export function startNewsArchive(ctx: Context, loadNews = newsData) {
       const archive = read(ctx, key);
       if (now - archive.lastSynced < refreshAfter) return;
       const result = await loadNews(ctx.repoRoot, query, { archive: true });
-      if (stopped || !result.sources.some(source => source.ok)) return;
+      if (stopped || !canWrite() || !result.sources.some(source => source.ok)) return;
       const incoming = result.items.filter(item => typeof item.id === "string" && typeof item.time === "string");
       const items = query.mode === "watch"
         ? [...new Map([...archive.items, ...incoming].map(item => [item.url || item.id, item])).values()]
@@ -65,8 +68,9 @@ export function startNewsArchive(ctx: Context, loadNews = newsData) {
     }
   }
   async function tick() {
-    if (busy || stopped) return;
+    if (busy || stopped || !canWrite()) return;
     busy = true;
+    activeArchives.add(ctx.dataRoot);
     try {
       const now = Date.now();
       const calendar = async () => {
@@ -83,7 +87,7 @@ export function startNewsArchive(ctx: Context, loadNews = newsData) {
         }
       };
       await Promise.allSettled([calendar(), announcements()]);
-    } finally { busy = false; }
+    } finally { busy = false; activeArchives.delete(ctx.dataRoot); }
   }
   void tick();
   const timer = setInterval(() => { void tick(); }, 60_000);

@@ -257,11 +257,11 @@ function NewspaperModelCard() {
   </div>;
 }
 
-export function AiSettingsPage() {
+export function AiSettingsPage({ embedded = false }: { embedded?: boolean } = {}) {
   const [params] = useSearchParams();
   const tab = params.get("type") === "newspaper" ? "newspaper" : "investment";
   return <div>
-    <PageHeader title="配置 AI" />
+    {!embedded && <PageHeader title="配置 AI" />}
     <nav aria-label="AI 配置类型" className="mb-4 flex flex-wrap gap-2">
       {([["newspaper", "出刊 AI"], ["investment", "投研 AI"]] as const).map(([key, label]) =>
         <Link key={key} to={"/settings/ai?type=" + key} aria-current={tab === key ? "page" : undefined}
@@ -430,7 +430,6 @@ export function Settings({ investment = false }: { investment?: boolean } = {}) 
   return (
     <div>
       {!investment && <PageHeader title={title} />}
-      <section className="rounded-lg border p-4 text-sm"><h2 className="font-semibold">浏览器数据备份</h2><p className="my-2 text-muted-foreground">查看本机导出状态，下载或恢复决策卡、对话和浏览器偏好。不包含登录凭据和 API 密钥。</p><button type="button" className="rounded border px-3 py-2" onClick={() => window.dispatchEvent(new Event("legion-browser-backup-open"))}>打开浏览器备份</button></section>
       <p className="mb-3 text-sm text-muted-foreground">
       {runtime.config ? "配置成功 · 目前使用的模型：" + (runtime.config.source.provider === "cli-codex"
         ? CODEX_MODEL_CHOICES.find(model => model.id === runtime.config?.source.model)?.name ?? codexModel

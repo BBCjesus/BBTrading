@@ -44,6 +44,14 @@ function validAccount(account: Account): boolean {
       : record.kind === "valuation" || record.amount > 0));
 }
 
+export function validateAccountState(input: unknown): z.infer<typeof stateSchema> {
+  const state = stateSchema.parse(input);
+  if (new Set(state.accounts.map(account => account.id)).size !== 2 || !state.accounts.every(validAccount)) {
+    throw new Error("账户数据校验失败，请保留文件并检查备份。");
+  }
+  return state;
+}
+
 function readState(root: string): z.infer<typeof stateSchema> {
   const file = path.join(root, "personal-accounts.json");
   let raw: string;
@@ -54,11 +62,7 @@ function readState(root: string): z.infer<typeof stateSchema> {
       { id: "binance", opening: null, records: [], monthlyProfits: [] }, { id: "a-shares", opening: null, records: [], monthlyProfits: [] },
     ] };
   }
-  const state = stateSchema.parse(JSON.parse(raw));
-  if (new Set(state.accounts.map(account => account.id)).size !== 2 || !state.accounts.every(validAccount)) {
-    throw new Error("账户数据校验失败，请保留文件并检查备份。");
-  }
-  return state;
+  return validateAccountState(JSON.parse(raw));
 }
 
 function summary(account: Account) {

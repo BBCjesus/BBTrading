@@ -9,12 +9,13 @@
  *      Cookie 只对白名单只读 GET 有效(COOKIE_GET_ROUTES:/ui、/ui/runs/:id、/runs、/runs/:id/viewer|report|status);其余 GET 与所有 POST 只认 Bearer(防 CSRF);所有响应带 SECURITY_HEADERS。
  */
 import fs from "node:fs";
+import { BackupError, backupStatus, exportApplicationBackup, inspectBackup, prepareRestore, prepareUndo, commitRestore, rollbackRestore, restoreStatus, recoveryBackup, restoreLocked } from "./application_backup.ts";
 import { validateBrowserBackup, writeBrowserBackup } from "./browser_backup.ts";
 import { readWatchBoard, writeWatchBoard } from "./finance/watch_board.ts";
 import { readAccounts, updateAccounts } from "./finance/personal_accounts.ts";
 import { boardData } from "./finance/market_board.ts";
 import {NEWS_RECEIVING_PAUSED,newsData,newsWatch} from "./finance/news_hub.ts";
-import { readNewsArchive, startNewsArchive } from "./finance/news_archive.ts";
+import { readNewsArchive, startNewsArchive, newsArchiveBusy } from "./finance/news_archive.ts";
 import { readNewspaper, readNewspaperBriefs, readNewspaperModel, saveNewspaperModel, generateNewspaper, newspaperBusy, NewspaperError } from "./finance/newspaper.ts";
 import { readNewspaperPlan, saveNewspaperPlan, startNewspaperPlan, PublicationPlanError } from "./finance/newspaper_plan.ts";
 import {cachedJin10,jin10Kind,refreshJin10} from "./finance/jin10.ts";
@@ -198,6 +199,25 @@ export function createApiServer(ctx: ServiceContext, opts: { token: string; cook
       }
       const cookieOk = cookieLogin && req.method === "GET" && COOKIE_GET_ROUTES.some((re) => re.test(url.pathname)) && cookieToken(req) === opts.token;
       if (!bearerOk && !cookieOk) return send(res, 401, { error: "unauthorized" });
+      if(url.pathname.startsWith("/application-backup")){
+        try{
+          if(req.method==="GET"&&url.pathname==="/application-backup/status")return send(res,200,backupStatus(ctx));
+          if(req.method==="GET"&&url.pathname==="/application-backup/restore-status")return send(res,200,restoreStatus(ctx,url.searchParams.get("id")));
+          if(req.method==="GET"&&url.pathname==="/application-backup/recovery")return send(res,200,recoveryBackup(ctx,url.searchParams.get("id")));
+          if(req.method==="POST"){
+            if((url.pathname==="/application-backup/prepare"||url.pathname==="/application-backup/undo-prepare")&&(newspaperBusy(ctx)||newsArchiveBusy(ctx)||listRuns(ctx,500).some(run=>["running","queued","cancelling","finalizing"].includes(run.status??""))))return send(res,409,{error:"后台任务正在写入数据，请等待出刊、研究或资讯归档结束后再导入或撤销导入。"});
+            const body=await readBody(req,256*1024*1024);
+            if(url.pathname==="/application-backup/export")return send(res,200,exportApplicationBackup(ctx,body.browser));
+            if(url.pathname==="/application-backup/inspect")return send(res,200,inspectBackup(body.snapshot).summary);
+            if(url.pathname==="/application-backup/prepare")return send(res,200,prepareRestore(ctx,body.snapshot,body.current));
+            if(url.pathname==="/application-backup/undo-prepare")return send(res,200,prepareUndo(ctx,body.id,body.current));
+            if(url.pathname==="/application-backup/commit")return send(res,200,commitRestore(ctx,body.id));
+            if(url.pathname==="/application-backup/rollback")return send(res,200,rollbackRestore(ctx,body.id));
+          }
+          return send(res,404,{error:"not_found"});
+        }catch(error){return send(res,400,{error:error instanceof BackupError?error.message:"备份操作失败，请检查文件格式、磁盘空间和恢复前副本。"});}
+      }
+      if(req.method!=="GET"&&restoreLocked(ctx))return send(res,409,{error:"正在恢复数据，请等待恢复结束，不要在其他页面修改。"});
       if (req.method === "GET" && url.pathname === "/ui") return send(res, 200, uiIndex(ctx), "text/html; charset=utf-8");
       if (req.method === "GET" && /^\/ui\/runs\/[^/]+$/.test(url.pathname)) { const t = uiRun(ctx, decodeURIComponent(url.pathname.split("/")[3])); return t === null ? send(res, 404, { error: "no such run" }) : send(res, 200, t, "text/html; charset=utf-8"); }
       const parts = url.pathname.split("/").filter(Boolean);
@@ -586,14 +606,14 @@ async function main(): Promise<void> {
   const tk = resolveToken(ctx);
   const srv = createApiServer(ctx, { token: tk.token, cookieLogin: loopback });
   // The newspaper plan is independently opt-in; other background channels retain their existing gate.
-  srv.once("close", startNewspaperPlan(ctx, { canStart: () => true, busy: () => newspaperBusy(ctx), generate: slot => generateNewspaper(ctx, slot.edition, { slot, automatic: true }) }));
+  srv.once("close", startNewspaperPlan(ctx, { canStart: () => !restoreLocked(ctx), busy: () => newspaperBusy(ctx), generate: slot => generateNewspaper(ctx, slot.edition, { slot, automatic: true }) }));
   // 资讯暂停期间，旧版提醒也不能在后台取公司公告。
   if (!NEWS_RECEIVING_PAUSED && process.env.BBTRADING_SCHEDULER !== "off") startScheduler(ctx);
   // 🔴 打印**实际绑上的端口**,不是请求的那个 —— `--port 0` 时请求的是 0,
   //    调用方（桌面外壳）就是靠这一行知道该连哪儿的
   srv.listen(port, host, () => {
     if (process.env.BBTRADING_SCHEDULER !== "off") {
-      srv.once("close", startNewsArchive(ctx));
+      srv.once("close", startNewsArchive(ctx, undefined, () => !restoreLocked(ctx)));
     }
     // 🔴 **整行都用实际端口**。只改前半段的话,给用户点的那个登录链接仍然写着 `:0`,
     //    照着点必然打不开 —— 而这一行看起来是「已经修好了」的。
