@@ -1255,7 +1255,7 @@ export function codexArgs(systemPrompt: string, cwd: string, options: {
 }
 
 /** exec `--json` 里允许出现的条目类型。命令执行、改文件、联网搜索、子代理等一律不在其中。 */
-const CODEX_ALLOWED_ITEMS = new Set(["agent_message", "reasoning", "mcp_tool_call", "todo_list", "error"]);
+const CODEX_ALLOWED_ITEMS = new Set(["agent_message", "reasoning", "mcp_tool_call", "tool_call", "function_call_output", "todo_list", "error"]);
 
 const textOf = (value: unknown): string | null => {
   if (typeof value === "string") return value;
@@ -1306,13 +1306,23 @@ export class CodexEventStream {
 
   #item(phase: string, raw: unknown): string | null {
     if (!raw || typeof raw !== "object") return null;
-    const item = raw as { id?: unknown; type?: unknown; text?: unknown; server?: unknown; tool?: unknown };
+    const item = raw as { id?: unknown; type?: unknown; text?: unknown; server?: unknown; tool?: unknown; name?: unknown };
     const type = typeof item.type === "string" ? item.type : "";
     if (!CODEX_ALLOWED_ITEMS.has(type)) return `Codex 尝试了产品未开放的动作（${type.slice(0, 40) || "未知"}），已终止`;
-    if (type === "mcp_tool_call") {
-      if (!this.#server || item.server !== this.#server || !this.#tools?.has(String(item.tool ?? ""))) {
+    if (type === "tool_call" || type === "function_call_output") {
+      const name = type === "tool_call" ? item.tool : item.name;
+      const prefix = `mcp__${this.#server}__`;
+      if (!this.#server || typeof name !== "string" || !name.startsWith(prefix) || !this.#tools?.has(name.slice(prefix.length))) {
         return "Codex 调用了未授权的工具，已终止";
       }
+    }
+    if (type === "mcp_tool_call") {
+      const name = String(item.tool ?? ""), prefix = `mcp__${this.#server}__`;
+      if (!this.#server || item.server !== this.#server || !this.#tools?.has(name.startsWith(prefix) ? name.slice(prefix.length) : name)) {
+        return "Codex 调用了未授权的工具，已终止";
+      }
+    }
+    if (type === "mcp_tool_call" || type === "tool_call") {
       this.#toolCalls.add(typeof item.id === "string" ? item.id : `#${this.#toolCalls.size}`);
       if (this.#toolCalls.size > this.#maxToolCalls) return `Codex 本轮工具调用超过 ${this.#maxToolCalls} 次，已终止`;
     }

@@ -54,7 +54,7 @@ const SAFE_AGENT_MESSAGE_CODES = new Set([
   // 探针「有响应但没回填令牌」是可行动的产品文案(换个守结构化输出的模型),不能吞成「连接失败」(Codex r1 P2)
   "probe_bad_output", "bad_probe_request",
   "chat_engine_unsupported", "chat_engine_missing", "chat_capacity", "chat_busy", "chat_cancelled", "timeout",
-  "agent_quota", "agent_not_installed", "agent_busy", "agent_timeout", "agent_output_too_large",
+  "agent_quota", "agent_not_installed", "agent_busy", "agent_timeout", "agent_output_too_large", "agent_policy_violation",
   "agent_bad_output", "agent_failed", "agent_empty_output", "agent_cancelled", "agent_start_failed",
   "tool_context_too_large", "bad_agent_output", "guided_output_blocked", "bad_tool_args", "bad_tool",
   "bad_agent_state", "not_found", "tool_failed", "debate_source_changed", "debate_exists", "debate_busy",

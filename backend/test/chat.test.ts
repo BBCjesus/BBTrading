@@ -881,3 +881,10 @@ test("🔴 模型输出被截断(finish_reason=length):这一轮报错,半截回
   const at = svc.indexOf('if (raw.finishReason === "length") throw new ServiceError("reply_truncated", REPLY_TRUNCATED);');
   assert.ok(at > 0 && at < svc.indexOf("applyGate(String(raw.message.content", at), "截断检查在合规门之前");
 });
+
+test("Codex工具边界错误保留可行动提示，不冒充连接失败且不泄露内部详情", async () => {
+ resetChatSessions();
+ await assert.rejects(()=>chatSend({repoRoot:REPO,dataRoot:tmp(),localAgentRunner:async()=>{throw new LocalAgentError("agent_policy_violation","SYNTHETIC-PRIVATE-DIAGNOSTIC");}},
+  {session:"policy-hint",message:"虚构问题",llm:{provider:"cli-codex",model:"gpt-6.1-sol"}}),
+  (error:unknown)=>error instanceof ChatError&&error.code==="agent_policy_violation"&&/工具.*拦截/.test(error.message)&&!/连接成功|PRIVATE/.test(error.message));
+});

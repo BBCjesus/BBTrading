@@ -227,3 +227,8 @@ test("模型 API 拒绝 key / 限流 / 拒绝请求：按后端写死的原话�
     console.error = oldError;
   }
 });
+
+test("工具边界错误显示兼容性提示，保留错误类别",()=>{
+ const message="本轮工具调用被安全边界拦截，请重试；若持续出现，请检查本机 Agent 工具兼容性。";
+ assert.equal(friendlyAgentError(new ApiError(message,400,"agent_policy_violation")),message);
+});

@@ -273,7 +273,10 @@ test("Codex 事件白名单：只放行回答、推理、指定服务的白名�
     '{"type":"thread.started","thread_id":"t"}',
     '{"type":"item.completed","item":{"id":"e0","type":"error","message":"Code Mode is unavailable"}}',
     "not json diagnostics",
+    '{"type":"item.started","item":{"id":"c1","type":"tool_call","tool":"mcp__vra__read_run_file"}}',
+    '{"type":"item.completed","item":{"id":"c1","type":"function_call_output","name":"mcp__vra__read_run_file"}}',
     '{"type":"item.started","item":{"id":"c1","type":"mcp_tool_call","server":"vra","tool":"read_run_file"}}',
+    '{"type":"item.completed","item":{"id":"c1","type":"mcp_tool_call","server":"vra","tool":"mcp__vra__read_run_file"}}',
     '{"type":"item.completed","item":{"id":"m1","type":"agent_message","text":"过程"}}',
     '{"type":"item.completed","item":{"id":"r1","type":"reasoning","text":"想"}}',
     '{"type":"item.completed","item":{"id":"m2","type":"agent_message","text":"最终回答"}}',
@@ -289,6 +292,12 @@ test("Codex 事件白名单：只放行回答、推理、指定服务的白名�
     { id: "x", type: "collab_tool_call", tool: "spawn_agent" },
     { id: "x", type: "mcp_tool_call", server: "other", tool: "read_run_file" },
     { id: "x", type: "mcp_tool_call", server: "vra", tool: "write_stage" },
+    { id: "x", type: "tool_call", tool: "exec" },
+    { id: "x", type: "tool_call", tool: "read_run_file" },
+    { id: "x", type: "tool_call", tool: "mcp__other__read_run_file" },
+    { id: "x", type: "tool_call", tool: "mcp__vra__write_stage" },
+    { id: "x", type: "function_call_output", name: "exec" },
+    { id: "x", type: "function_call_output", name: "mcp__other__read_run_file" },
   ]) {
     const stream = new CodexEventStream(mcp);
     assert.ok(stream.push(JSON.stringify({ type: "item.started", item })), JSON.stringify(item));
