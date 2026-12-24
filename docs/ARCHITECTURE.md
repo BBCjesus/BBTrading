@@ -122,5 +122,6 @@ Git 只保存源码、测试、无密钥定义/模板、产品资源和维护文
 - 本机单用户工作台；未新增系统服务、自启、网络规则或公网部署。
 - 保留原有存储格式和浏览器标识，没有在本次整理中转为后端数据库。
 - 模型选择和调用保持明确，测试不使用真实模型做付费联调。
+- Codex 受控投研使用独立 Code Mode host（CLI 至少 0.180.0），嵌套工具仅包含指定 MCP 的白名单；排除内建 functions、clock、collaboration 命名空间。host 不可用时禁止降级，普通无工具对话仍关闭 host。原生离线验证入口为 `backend/test/codex_code_mode.integration.test.ts`，显式设置 `BBTRADING_CODEX_OFFLINE_BIN` 后运行，使用隔离登录目录和本机模拟服务，不访问真实模型。
 - 产品界面、配置和日常文档使用 BBTrading 身份；必要许可集中在 LICENSE。
 - 后续若要跨设备同步，或把决策卡迁到后端数据库，需要另行设计保存、冲突、迁移与恢复机制。

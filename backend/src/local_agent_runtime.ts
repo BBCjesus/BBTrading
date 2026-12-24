@@ -1065,6 +1065,8 @@ export function codeBuddyProbeFailure(error: unknown): string {
 
 /** 隔离参数（`--ignore-user-config`、`agents.enabled` 等）在 0.160.0 实测过；更早的版本不放行。 */
 export const MIN_CODEX_CLI_VERSION = "0.160.0";
+// 嵌套命名空间过滤与独立 host 在本机 0.180.0 原生离线验证；旧版不能默默忽略隔离配置。
+const MIN_CODEX_CODE_MODE_VERSION = "0.180.0";
 const CODEX_AUTH_CHECK_TTL_MS = 60_000;
 const codexAuthChecks = new Map<string, { expiresAt: number; pending: Promise<void> }>();
 const CODEX_PROBE_TIMEOUT_MS = 10_000;
@@ -1075,10 +1077,10 @@ export function parseCodexVersion(output: string): string | null {
   return m ? `${Number(m[1])}.${Number(m[2])}.${Number(m[3])}` : null;
 }
 
-export function codexVersionSupported(version: string | null): boolean {
+export function codexVersionSupported(version: string | null, minimum = MIN_CODEX_CLI_VERSION): boolean {
   if (!version) return false;
   const have = version.split(".").map(Number);
-  const need = MIN_CODEX_CLI_VERSION.split(".").map(Number);
+  const need = minimum.split(".").map(Number);
   for (let i = 0; i < 3; i += 1) if (have[i] !== need[i]) return (have[i] ?? 0) > (need[i] ?? 0);
   return true;
 }
@@ -1122,13 +1124,13 @@ async function codexLogin(bin: string, env: NodeJS.ProcessEnv, signal?: AbortSig
   throw new LocalAgentError("agent_probe_failed", "Codex 登录状态检测未完成，请重试；现有登录不会被清除。");
 }
 
-async function ensureCodexSubscription(bin: string, env: NodeJS.ProcessEnv, signal?: AbortSignal): Promise<void> {
-  const cacheKey = `${bin}\u0000${env.CODEX_HOME ?? ""}`;
+async function ensureCodexSubscription(bin: string, env: NodeJS.ProcessEnv, signal?: AbortSignal, minimum = MIN_CODEX_CLI_VERSION): Promise<void> {
+  const cacheKey = `${bin}\u0000${env.CODEX_HOME ?? ""}\u0000${minimum}`;
   const cached = codexAuthChecks.get(cacheKey);
   if (cached && cached.expiresAt > Date.now()) return cached.pending;
   const pending = (async () => {
-    if (!codexVersionSupported(await codexVersion(bin, env, signal))) {
-      throw new LocalAgentError("agent_cli_too_old", `Codex CLI 版本过旧，需要 ${MIN_CODEX_CLI_VERSION} 或更新`);
+    if (!codexVersionSupported(await codexVersion(bin, env, signal), minimum)) {
+      throw new LocalAgentError("agent_cli_too_old", `Codex CLI 版本过旧，需要 ${minimum} 或更新`);
     }
     const login = await codexLogin(bin, env, signal);
     if (login !== "chatgpt") throw new LocalAgentError("agent_not_authenticated", CODEX_LOGIN_HINT[login]);
@@ -1182,12 +1184,11 @@ export async function probeCodex(env: NodeJS.ProcessEnv = process.env): Promise<
 }
 
 /**
- * Codex 自带的工具开关。0.160.0 实测：关掉这些之后模型只剩产品 MCP、一个因 code-mode host
- * 关闭而必然失败的 exec 入口，以及 exec 模式下不可用的提问工具。这只是第一道门；
- * 真正的兜底是下面的事件白名单 —— 出现任何白名单外的动作就杀掉整棵进程树。
+ * 关闭内建能力；受控 MCP 的 Code Mode 另排除内建命名空间，不能仅依赖事后事件检查。
+ * 无受控 MCP 时关闭 host；有受控 MCP 时只允许其工具白名单进入 JavaScript 编排环境。
  */
 const CODEX_DISABLED_FEATURES = [
-  "shell_tool", "unified_exec", "js_repl", "code_mode_host", "apps", "plugins", "memories", "hooks",
+  "shell_tool", "unified_exec", "js_repl", "apps", "plugins", "memories", "hooks",
   "multi_agent", "multi_agent_v2", "browser_use", "browser_use_external", "computer_use", "in_app_browser",
   "image_generation", "view_image", "tool_suggest", "skill_mcp_dependency_install", "standalone_web_search",
   "worktrees", "goals", "sleep_tool", "undo", "default_mode_request_user_input", "request_permissions_tool",
@@ -1227,8 +1228,9 @@ export function codexArgs(systemPrompt: string, cwd: string, options: {
     ...CODEX_DISABLED_FEATURES.flatMap((feature) => ["--disable", feature]),
     // 不关这一项，collaboration.spawn_agent 等派生子代理的工具仍会出现在工具表里。
     "-c", "agents.enabled=false",
-    // 该模型强制 code mode；产品 MCP 必须列成 direct-only，否则会被藏到（已关闭的）exec 入口后面。
-    "-c", `features.code_mode={enabled=false,direct_only_tool_namespaces=${tomlArray(mcp ? [`mcp__${mcp.serverName}`] : [])}}`,
+    // 部分模型强制 exec。排除内建命名空间，避免 apply_patch、资源读取等进入其嵌套工具表。
+    "-c", `features.code_mode={enabled=${Boolean(mcp)},direct_only_tool_namespaces=[],excluded_tool_namespaces=["functions","clock","collaboration"]}`,
+    ...(mcp ? ["-c", "features.code_mode_host={enabled=true,disable_in_process_fallback=true}"] : ["--disable", "code_mode_host"]),
     "-c", "skills.include_instructions=false", "-c", "skills.bundled.enabled=false",
     "-c", "tools.experimental_request_user_input.enabled=false",
     "-c", 'approval_policy="never"', "-c", 'web_search="disabled"',
@@ -1325,7 +1327,8 @@ export class CodexEventStream {
       const name = type === "tool_call" ? item.tool : item.name;
       const prefix = `mcp__${this.#server}__`;
       // Generic events do not carry server identity: require the exact qualified product tool name.
-      if (!this.#server || typeof name !== "string" || !name.startsWith(prefix) || !this.#tools?.has(name.slice(prefix.length))) {
+      const orchestration = (name === "exec" || name === "wait") && Boolean(this.#server && this.#tools?.size);
+      if (!orchestration && (!this.#server || typeof name !== "string" || !name.startsWith(prefix) || !this.#tools?.has(name.slice(prefix.length)))) {
         return this.#blocked("Codex 调用了未授权的工具，已终止", type, "tool", name);
       }
     }
@@ -1608,7 +1611,7 @@ export async function runLocalAgent(
     // 同一张“订阅”卡片会静默改成按量计费。版本过旧时隔离参数不存在，也不能放行。
     try {
       const codexEnv = codexSubscriptionEnv(baseEnv);
-      await ensureCodexSubscription(bin, codexEnv, opts.signal);
+      await ensureCodexSubscription(bin, codexEnv, opts.signal, opts.controlledMcp ? MIN_CODEX_CODE_MODE_VERSION : MIN_CODEX_CLI_VERSION);
     } catch (error) {
       releaseSlot();
       if (opts.signal?.aborted) throw cancelled();

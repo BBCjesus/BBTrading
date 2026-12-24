@@ -243,18 +243,21 @@ test("Codex 参数：关闭用户配置、会话落盘、内建工具与子代�
   assert.ok(args.includes("agents.enabled=false"));
   assert.ok(args.includes('approval_policy="never"'));
   assert.ok(args.includes('web_search="disabled"'));
-  assert.ok(args.includes("features.code_mode={enabled=false,direct_only_tool_namespaces=[]}"));
+  assert.ok(args.includes('features.code_mode={enabled=false,direct_only_tool_namespaces=[],excluded_tool_namespaces=["functions","clock","collaboration"]}'));
+  assert.ok(args.some((x, i) => x === "code_mode_host" && args[i - 1] === "--disable"));
   const dev = args.find((x) => x.startsWith("developer_instructions="))!;
   assert.equal(dev, `developer_instructions="规则 \\"引号\\" \\\\ 反斜杠\\n换行\\u007f�"`);
   assert.equal(tomlString("\u0000\t"), '"\\u0000\\t"');
   assert.ok(!args.some((x) => x.startsWith("mcp_servers.")), "普通对话不挂任何 MCP");
 });
 
-test("Codex Deep 只挂一个受控 MCP，工具白名单与 direct-only 命名空间一致", () => {
+test("Codex Deep 只挂一个受控 MCP，Code Mode 排除内建工具并禁止 host 降级", () => {
   const controlledMcp = { serverName: "vra", command: "/usr/bin/node", args: ["/app/run_tools_mcp.ts", 'x"y'],
     env: { BBTRADING_RUN_DIR: "/data/runs/r1" }, allowedTools: ["mcp__vra__read_run_file", "mcp__vra__write_stage"] };
   const args = codexArgs("SYSTEM", "/tmp/work", { controlledMcp, outputSchemaFile: "/tmp/work/output-schema.json", imageFiles: ["/tmp/work/image-1.png"] });
-  assert.ok(args.includes('features.code_mode={enabled=false,direct_only_tool_namespaces=["mcp__vra"]}'));
+  assert.ok(args.includes('features.code_mode={enabled=true,direct_only_tool_namespaces=[],excluded_tool_namespaces=["functions","clock","collaboration"]}'));
+  assert.ok(args.includes('features.code_mode_host={enabled=true,disable_in_process_fallback=true}'));
+  assert.ok(!args.some((x, i) => x === "code_mode_host" && args[i - 1] === "--disable"));
   assert.ok(args.includes('mcp_servers.vra.command="/usr/bin/node"'));
   assert.ok(args.includes('mcp_servers.vra.args=["/app/run_tools_mcp.ts","x\\"y"]'));
   assert.ok(args.includes('mcp_servers.vra.env={"BBTRADING_RUN_DIR"="/data/runs/r1"}'));
@@ -273,6 +276,9 @@ test("Codex 事件白名单：只放行回答、推理、指定服务的白名�
     '{"type":"thread.started","thread_id":"t"}',
     '{"type":"item.completed","item":{"id":"e0","type":"error","message":"Code Mode is unavailable"}}',
     "not json diagnostics",
+    '{"type":"item.started","item":{"id":"exec1","type":"tool_call","tool":"exec"}}',
+    '{"type":"item.completed","item":{"id":"exec1","type":"function_call_output","name":"exec"}}',
+    '{"type":"item.started","item":{"id":"wait1","type":"tool_call","tool":"wait"}}',
     '{"type":"item.started","item":{"id":"c1","type":"tool_call","tool":"mcp__vra__read_run_file"}}',
     '{"type":"item.completed","item":{"id":"c1","type":"function_call_output","name":"mcp__vra__read_run_file"}}',
     '{"type":"item.started","item":{"id":"c1","type":"mcp_tool_call","server":"vra","tool":"read_run_file"}}',
@@ -292,11 +298,11 @@ test("Codex 事件白名单：只放行回答、推理、指定服务的白名�
     { id: "x", type: "collab_tool_call", tool: "spawn_agent" },
     { id: "x", type: "mcp_tool_call", server: "other", tool: "read_run_file" },
     { id: "x", type: "mcp_tool_call", server: "vra", tool: "write_stage" },
-    { id: "x", type: "tool_call", tool: "exec" },
+    { id: "x", type: "tool_call", tool: "exec_command" },
     { id: "x", type: "tool_call", tool: "read_run_file" },
     { id: "x", type: "tool_call", tool: "mcp__other__read_run_file" },
     { id: "x", type: "tool_call", tool: "mcp__vra__write_stage" },
-    { id: "x", type: "function_call_output", name: "exec" },
+    { id: "x", type: "function_call_output", name: "apply_patch" },
     { id: "x", type: "function_call_output", name: "mcp__other__read_run_file" },
   ]) {
     const stream = new CodexEventStream(mcp);
@@ -304,6 +310,9 @@ test("Codex 事件白名单：只放行回答、推理、指定服务的白名�
   }
   assert.ok(new CodexEventStream().push('{"type":"item.started","item":{"id":"c","type":"mcp_tool_call","server":"vra","tool":"read_run_file"}}'),
     "没有挂受控 MCP 的普通对话出现任何工具调用都算越界");
+  for (const stream of [new CodexEventStream(), new CodexEventStream({ ...mcp, allowedTools: [] })]) {
+    assert.ok(stream.push('{"type":"item.started","item":{"id":"c","type":"tool_call","tool":"exec"}}'), "没有产品工具不开放编排");
+  }
 
   const capped = new CodexEventStream({ ...mcp, maxTurns: 1 });
   let violation: string | null = null;
@@ -363,9 +372,12 @@ test("Codex 越出白名单（尝试执行命令、调用未授权工具）立�
       (e: unknown) => e instanceof LocalAgentError && e.code === "agent_policy_violation");
     assert.ok(Date.now() - started < 20_000, "越界后不能等到超时才收尾");
     const mcp = { serverName: "vra", command: process.execPath, args: [], env: {}, allowedTools: ["mcp__vra__read_run_file"] };
-    await assert.rejects(runLocalAgent("codex", { systemPrompt: "S", userPrompt: "U", env: { ...env, FAKE_CODEX_TOOL: "vra:write_stage" }, controlledMcp: mcp }),
+    await assert.rejects(runLocalAgent("codex", { systemPrompt: "S", userPrompt: "U", env, controlledMcp: mcp }),
+      (e: unknown) => e instanceof LocalAgentError && e.code === "agent_cli_too_old", "普通对话的旧版本登录缓存不能放行受控编排");
+    const modernEnv = { ...env, FAKE_CODEX_VERSION: "0.180.0" };
+    await assert.rejects(runLocalAgent("codex", { systemPrompt: "S", userPrompt: "U", env: { ...modernEnv, FAKE_CODEX_TOOL: "vra:write_stage" }, controlledMcp: mcp }),
       (e: unknown) => e instanceof LocalAgentError && e.code === "agent_policy_violation");
-    const allowed = await runLocalAgent("codex", { systemPrompt: "S", userPrompt: "U", env: { ...env, FAKE_CODEX_TOOL: "vra:read_run_file" }, controlledMcp: mcp });
+    const allowed = await runLocalAgent("codex", { systemPrompt: "S", userPrompt: "U", env: { ...modernEnv, FAKE_CODEX_TOOL: "vra:read_run_file" }, controlledMcp: mcp });
     assert.match(allowed, /"input":"U"/);
   } finally { fs.rmSync(f.dir, { recursive: true, force: true }); }
 });
@@ -1623,7 +1635,7 @@ test("Windows 实机:Squirrel 式安装(程序在 app-<版本> 子文件夹),登
 });
 
 test("Codex诊断仅输出固定事件类别，不包含工具参数和任意原文",()=>{
- const stream=new CodexEventStream({serverName:"vra",command:"unused",args:[],env:{},allowedTools:["mcp__vra__search"]});
+ const stream=new CodexEventStream();
  assert.ok(stream.push(JSON.stringify({type:"item.started",item:{type:"tool_call",tool:"exec",arguments:{secret:"SYNTHETIC-PRIVATE"}}})));
  assert.deepEqual(stream.policyDetail(),{event:"tool_call",reason:"tool",tool:"exec"});assert.doesNotMatch(JSON.stringify(stream.policyDetail()),/PRIVATE/);
 });
