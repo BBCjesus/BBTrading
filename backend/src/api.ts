@@ -32,7 +32,7 @@ import { savedCredential } from "./saved_credentials.ts";
 import { NOFOLLOW_FLAG, restrictPrivateFile } from "./fsutil.ts";
 import { resumeUnifiedTask, runUnifiedTask } from "./task_service.ts";
 import { deepTargetResolverFor } from "./deep_target_registry.ts";
-import { notifyAction, notifyOverview, startScheduler } from "./notify.ts";
+import { notifyAction, notifyOverview } from "./notify.ts";
 import { runView, runViewAction } from "./views.ts";
 
 
@@ -608,7 +608,7 @@ async function main(): Promise<void> {
   // The newspaper plan is independently opt-in; other background channels retain their existing gate.
   srv.once("close", startNewspaperPlan(ctx, { canStart: () => !restoreLocked(ctx), busy: () => newspaperBusy(ctx), generate: slot => generateNewspaper(ctx, slot.edition, { slot, automatic: true }) }));
   // 资讯暂停期间，旧版提醒也不能在后台取公司公告。
-  if (!NEWS_RECEIVING_PAUSED && process.env.BBTRADING_SCHEDULER !== "off") startScheduler(ctx);
+  // 普通资讯恢复按需取数，旧提醒调度仍保持停用。
   // 🔴 打印**实际绑上的端口**,不是请求的那个 —— `--port 0` 时请求的是 0,
   //    调用方（桌面外壳）就是靠这一行知道该连哪儿的
   srv.listen(port, host, () => {

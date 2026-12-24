@@ -1621,3 +1621,9 @@ test("Windows 实机:Squirrel 式安装(程序在 app-<版本> 子文件夹),登
   assert.equal(samePath(await locateCodeBuddy(env)), samePath(newest));
   assert.equal(samePath(resolveCodeBuddyLocation(root, env)), samePath(newest));
 });
+
+test("Codex诊断仅输出固定事件类别，不包含工具参数和任意原文",()=>{
+ const stream=new CodexEventStream({serverName:"vra",command:"unused",args:[],env:{},allowedTools:["mcp__vra__search"]});
+ assert.ok(stream.push(JSON.stringify({type:"item.started",item:{type:"tool_call",tool:"exec",arguments:{secret:"SYNTHETIC-PRIVATE"}}})));
+ assert.deepEqual(stream.policyDetail(),{event:"tool_call",reason:"tool",tool:"exec"});assert.doesNotMatch(JSON.stringify(stream.policyDetail()),/PRIVATE/);
+});

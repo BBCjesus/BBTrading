@@ -111,10 +111,12 @@ export function normalizeLocalAgentTimeoutMs(value: number | undefined): number 
 
 export class LocalAgentError extends Error {
   readonly code: string;
-  constructor(code: string, message: string) {
+  readonly policy?: { event: string; reason: "event" | "tool" | "limit"; tool: string };
+  constructor(code: string, message: string, policy?: LocalAgentError["policy"]) {
     super(message);
     this.name = "LocalAgentError";
     this.code = code;
+    this.policy = policy;
   }
 }
 
@@ -1278,6 +1280,16 @@ export class CodexEventStream {
   #completed = false;
   #failure: string | null = null;
   readonly #errors: string[] = [];
+  #policy?: LocalAgentError["policy"];
+
+  policyDetail(): LocalAgentError["policy"] { return this.#policy; }
+
+  #blocked(message: string, event: string, reason: "event" | "tool" | "limit", tool?: unknown): string {
+    // Only event kind and a fixed built-in tool category; never arguments, outputs, paths or arbitrary tool names.
+    this.#policy = { event: ["tool_call", "function_call_output", "mcp_tool_call", "command_execution", "file_change", "web_search", "collab_tool_call", "hook_prompt", "sub_agent_activity"].includes(event) ? event : "unknown",
+      reason, tool: typeof tool === "string" && ["exec", "functions.exec", "web_search", "spawn_agent", "update_plan"].includes(tool) ? tool : "other" };
+    return message;
+  }
 
   constructor(controlledMcp?: RunLocalAgentOptions["controlledMcp"]) {
     this.#server = controlledMcp?.serverName ?? null;
@@ -1308,23 +1320,24 @@ export class CodexEventStream {
     if (!raw || typeof raw !== "object") return null;
     const item = raw as { id?: unknown; type?: unknown; text?: unknown; server?: unknown; tool?: unknown; name?: unknown };
     const type = typeof item.type === "string" ? item.type : "";
-    if (!CODEX_ALLOWED_ITEMS.has(type)) return `Codex 尝试了产品未开放的动作（${type.slice(0, 40) || "未知"}），已终止`;
+    if (!CODEX_ALLOWED_ITEMS.has(type)) return this.#blocked(`Codex 尝试了产品未开放的动作（${type.slice(0, 40) || "未知"}），已终止`, type, "event");
     if (type === "tool_call" || type === "function_call_output") {
       const name = type === "tool_call" ? item.tool : item.name;
       const prefix = `mcp__${this.#server}__`;
+      // Generic events do not carry server identity: require the exact qualified product tool name.
       if (!this.#server || typeof name !== "string" || !name.startsWith(prefix) || !this.#tools?.has(name.slice(prefix.length))) {
-        return "Codex 调用了未授权的工具，已终止";
+        return this.#blocked("Codex 调用了未授权的工具，已终止", type, "tool", name);
       }
     }
     if (type === "mcp_tool_call") {
       const name = String(item.tool ?? ""), prefix = `mcp__${this.#server}__`;
       if (!this.#server || item.server !== this.#server || !this.#tools?.has(name.startsWith(prefix) ? name.slice(prefix.length) : name)) {
-        return "Codex 调用了未授权的工具，已终止";
+        return this.#blocked("Codex 调用了未授权的工具，已终止", type, "tool", item.tool);
       }
     }
     if (type === "mcp_tool_call" || type === "tool_call") {
       this.#toolCalls.add(typeof item.id === "string" ? item.id : `#${this.#toolCalls.size}`);
-      if (this.#toolCalls.size > this.#maxToolCalls) return `Codex 本轮工具调用超过 ${this.#maxToolCalls} 次，已终止`;
+      if (this.#toolCalls.size > this.#maxToolCalls) return this.#blocked(`Codex 本轮工具调用超过 ${this.#maxToolCalls} 次，已终止`, type, "limit");
     }
     if (type === "agent_message" && phase === "item.completed" && typeof item.text === "string") this.#message = item.text;
     return null;
@@ -1782,7 +1795,7 @@ export async function runLocalAgent(
         pendingLine = lines.pop() ?? "";
         for (const line of lines) {
           const violation = codexStream.push(line);
-          if (violation) return terminate(new LocalAgentError("agent_policy_violation", violation));
+          if (violation) return terminate(new LocalAgentError("agent_policy_violation", violation, codexStream.policyDetail()));
         }
         if (pendingLine.length > maxCodexLine) terminate(new LocalAgentError("agent_output_too_large", `${label} 输出超出上限，已终止`));
         return;
@@ -1812,7 +1825,7 @@ export async function runLocalAgent(
       settleOwnedProcessGroup(child.pid).then(() => {
         if (terminationError) return finish(() => reject(terminationError!));
         const lastViolation = codexStream && pendingLine ? codexStream.push(pendingLine) : null;
-        if (lastViolation) return finish(() => reject(new LocalAgentError("agent_policy_violation", lastViolation)));
+        if (lastViolation) return finish(() => reject(new LocalAgentError("agent_policy_violation", lastViolation, codexStream?.policyDetail())));
         // Codex 的 stdout 是整段工具往来；分类只看它的终止原因，免得把研究正文里的 “401” 误判成掉登录。
         const diagnostics = codexStream ? codexStream.diagnostics() : stdout;
         if (code !== 0) return finish(() => reject(failureMessage(agent, diagnostics, stderr, code, loginHint)));

@@ -184,18 +184,24 @@ function publicLocalAgentFailure(error: LocalAgentError): ChatError {
     agent_busy: "本地 Agent 当前任务较多，请稍后再试。",
     agent_timeout: "本地 Agent 响应超时，请稍后重试。",
     agent_output_too_large: "本地 Agent 返回内容超出上限，本轮已停止。",
-    agent_policy_violation: "本轮工具调用被安全边界拦截，请重试；若持续出现，请检查本机 Agent 工具兼容性。",
     agent_cancelled: "本地 Agent 请求已取消。",
+    agent_policy_violation: "本轮工具调用未通过程序的权限边界检查，已停止。这不是连接或登录失败；请反馈错误详情以检查适配。",
     unsupported_cli: "当前只支持已经接通的本地 Agent。请到「接入 AI」重新选择。",
     agent_bad_output: "本地 Agent 本轮没有返回可用结果。请重试，或到「接入 AI」检查当前连接。",
     agent_failed: "本地 Agent 本轮没有返回可用结果。请重试，或到「接入 AI」检查当前连接。",
     agent_empty_output: "本地 Agent 本轮没有返回可用结果。请重试，或到「接入 AI」检查当前连接。",
     agent_start_failed: "本地 Agent 本轮没有返回可用结果。请重试，或到「接入 AI」检查当前连接。",
   };
-  return new ChatError(
-    error.code,
-    messages[error.code] ?? "当前 AI 暂时没有连接成功。请到「接入 AI」检查当前连接后重试。",
-  );
+  let message = messages[error.code] ?? "当前 AI 暂时没有连接成功。请到「接入 AI」检查当前连接后重试。";
+  if (error.code === "agent_policy_violation" && error.policy) {
+    const events = new Set(["tool_call", "function_call_output", "mcp_tool_call", "command_execution", "file_change", "web_search", "collab_tool_call", "hook_prompt", "sub_agent_activity"]);
+    const tools = new Set(["exec", "functions.exec", "web_search", "spawn_agent", "update_plan"]);
+    const event = events.has(error.policy.event) ? error.policy.event : "unknown";
+    const tool = tools.has(error.policy.tool) ? error.policy.tool : "other";
+    const reason = ({ event: "未适配或未开放的事件", tool: "不在本轮工具许可清单", limit: "超过本轮工具次数上限" } as Record<string, string>)[error.policy.reason] ?? "权限边界检查";
+    message += `（事件：${event}；工具类别：${tool}；原因：${reason}）`;
+  }
+  return new ChatError(error.code, message);
 }
 
 /**

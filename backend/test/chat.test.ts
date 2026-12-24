@@ -886,5 +886,11 @@ test("Codex工具边界错误保留可行动提示，不冒充连接失败且不
  resetChatSessions();
  await assert.rejects(()=>chatSend({repoRoot:REPO,dataRoot:tmp(),localAgentRunner:async()=>{throw new LocalAgentError("agent_policy_violation","SYNTHETIC-PRIVATE-DIAGNOSTIC");}},
   {session:"policy-hint",message:"虚构问题",llm:{provider:"cli-codex",model:"gpt-6.1-sol"}}),
-  (error:unknown)=>error instanceof ChatError&&error.code==="agent_policy_violation"&&/工具.*拦截/.test(error.message)&&!/连接成功|PRIVATE/.test(error.message));
+  (error:unknown)=>error instanceof ChatError&&error.code==="agent_policy_violation"&&/工具.*(?:拦截|权限)/.test(error.message)&&!/连接成功|PRIVATE/.test(error.message));
+});
+
+test("工具拦截脱敏诊断随错误返回，任意事件名与参数不透传",async()=>{
+ await assert.rejects(()=>chatSend({repoRoot:REPO,dataRoot:tmp(),localAgentRunner:async()=>{throw new LocalAgentError("agent_policy_violation","PRIVATE",{event:"tool_call",reason:"tool",tool:"exec"});}},
+ {session:"policy-detail",message:"虚构问题",llm:{provider:"cli-codex",model:"gpt-6.1-sol"}}),
+ (error:unknown)=>error instanceof ChatError&&/事件：tool_call/.test(error.message)&&/工具类别：exec/.test(error.message)&&!/PRIVATE/.test(error.message));
 });
