@@ -160,8 +160,8 @@ export async function listCaptureTargets(): Promise<CaptureTarget[]> {
       request.onerror = () => reject(request.error);
       request.onsuccess = () => {
         const decisions = request.result as Decision[];
-        resolve(decisions.flatMap(({ id, title, eventHorizon }) => {
-          if (!eventHorizon?.topic.trim()) return [];
+        resolve(decisions.flatMap(({ id, title, eventHorizon, completedAt }) => {
+          if (completedAt !== undefined || !eventHorizon?.topic.trim()) return [];
           return [{
             id, title, topic: eventHorizon.topic,
             branches: eventHorizon.branches.map(branch => ({

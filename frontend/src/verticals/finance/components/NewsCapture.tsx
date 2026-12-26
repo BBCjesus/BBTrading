@@ -97,7 +97,7 @@ function CaptureMenu({ excerpt, direct, close, saved, source, onCapture }: {
         catch { setError("复制失败，可用键盘快捷键复制选中文字。"); }
       }}>复制选中文字</button>
     </>
-      : targets.length === 0 ? <p className="text-sm">请先在投研工作台创建一个事件视界主题。</p>
+      : targets.length === 0 ? <p className="text-sm">暂无进行中的事件视界主题，请先新建决策或将已完成决策恢复为进行中。</p>
       : <form className="space-y-2" onSubmit={event => { event.preventDefault(); void save(); }}>
         <label className="block text-xs">主题
           <select autoFocus className={field} required value={decisionId} disabled={busy} onChange={event => {

@@ -6,7 +6,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 test("聊天实际渲染停止入口，并修复裸链接末尾中文标点而不改显式 URL", async () => {
-  const server = await createServer({ root: fileURLToPath(new URL("../", import.meta.url)), server: { middlewareMode: true }, appType: "custom" });
+  const server = await createServer({ root: fileURLToPath(new URL("../", import.meta.url)), optimizeDeps: { noDiscovery: true, include: [] }, server: { middlewareMode: true, hmr: false }, appType: "custom" });
   try {
     const { AiComposer, AiMessages } = await server.ssrLoadModule("/src/core/ai/AiMessages.tsx");
     const stopped = renderToStaticMarkup(createElement(AiComposer, { placeholder: "问问题", disabled: true, onSend: () => {}, onStop: () => {} }));
@@ -24,5 +24,21 @@ test("聊天实际渲染停止入口，并修复裸链接末尾中文标点而�
     assert.match(html, /href="https:\/\/example.com\/a%EF%BC%89\?q=ok"/);
     assert.match(html, /href="https:\/\/example.com\/%E5%AD%97%E3%80%82"/);
     assert.doesNotMatch(html, /href="javascript:/);
+  } finally { await server.close(); }
+});
+
+test("等待时长按本轮提问时间计算，切页重新挂载继续累计，新问题重新计时", async (t) => {
+  const server = await createServer({ root: fileURLToPath(new URL("../", import.meta.url)), optimizeDeps: { noDiscovery: true, include: [] }, server: { middlewareMode: true, hmr: false }, appType: "custom" });
+  try {
+    const { AiMessages } = await server.ssrLoadModule("/src/core/ai/AiMessages.tsx");
+    let now = 100_000;
+    t.mock.method(Date, "now", () => now);
+    const render = (createdAt: number) => renderToStaticMarkup(createElement(AiMessages, {
+      loading: true, err: null, msgs: [{ role: "user", content: "当前问题", createdAt }],
+    }));
+    assert.match(render(55_000), /已等待 45 秒/);
+    now += 30_000;
+    assert.match(render(55_000), /已等待 75 秒/);
+    assert.match(render(now), /已等待 0 秒/);
   } finally { await server.close(); }
 });

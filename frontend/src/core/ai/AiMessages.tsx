@@ -77,7 +77,7 @@ export function AiMessages({
           </div>
         </div>
       ))}
-      {loading && <AiWaiting />}
+      {loading && <AiWaiting startedAt={msgs.filter(message => message.role === "user").at(-1)?.createdAt} />}
       {info && <p role="status" className="rounded-lg border border-border bg-muted/20 p-2 text-xs text-muted-foreground">{info}</p>}
       {err && (
         <div role="alert" className="flex items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/5 p-2 text-xs text-destructive">
@@ -107,13 +107,16 @@ export function AiMessages({
 }
 
 /** Wall-clock waiting only: do not infer model activity or invent completion percentages. */
-export function AiWaiting() {
-  const [seconds, setSeconds] = useState(0);
+export function AiWaiting({ startedAt }: { startedAt?: number } = {}) {
+  const mountedAt = useRef(Date.now());
+  const started = startedAt ?? mountedAt.current;
+  const [now, setNow] = useState(Date.now);
+  const seconds = Math.max(0, Math.floor((now - started) / 1000));
   useEffect(() => {
-    const started = Date.now();
-    const timer = window.setInterval(() => setSeconds(Math.floor((Date.now() - started) / 1000)), 1000);
+    setNow(Date.now());
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(timer);
-  }, []);
+  }, [started]);
   return <div className="text-xs text-muted-foreground">
     <p className="flex items-center gap-2"><Loader2 className="h-3.5 w-3.5 animate-spin" />等待回答<span aria-live="off"> · 已等待 {seconds} 秒</span></p>
     {seconds >= 20 && <p role="status" className="mt-1">尚未收到回答。耗时取决于模型与工具调用，可停止等待后缩小问题范围。</p>}
