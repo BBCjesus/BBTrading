@@ -759,6 +759,25 @@ test("页面取消信号会传进本机 Agent，而不是只断开浏览器请�
 
 // ── 报错收口:不泄密、不透传内部原文 ──────────────────────────────────────
 
+test("工具边界拦截不误报连接失败，也不透传内部工具原文", async () => {
+  await assert.rejects(() => chatSend({ repoRoot: REPO, dataRoot: tmp(), localAgentRunner: async () => {
+    throw new LocalAgentError("agent_policy_violation", "SYNTHETIC-PRIVATE-TOOL-ARGUMENTS");
+  } }, { session: "policy-safe", message: "问", llm: CLAUDE }), (error: unknown) => error instanceof ChatError
+    && error.code === "agent_policy_violation" && error.message.includes("权限边界检查")
+    && !error.message.includes("暂时没有连接成功") && !error.message.includes("SYNTHETIC"));
+});
+
+test("工具边界诊断只输出固定类别，不输出任意事件名、工具名和参数", async () => {
+  for (const [policy, expected] of [
+    [{event:"tool_call",reason:"tool",tool:"exec"},"事件：tool_call；工具类别：exec"],
+    [{event:"SYNTHETIC-PRIVATE",reason:"tool",tool:"SYNTHETIC-SECRET"},"事件：unknown；工具类别：other"],
+  ] as const) {
+    await assert.rejects(() => chatSend({repoRoot:REPO,dataRoot:tmp(),localAgentRunner:async()=>{
+      throw new LocalAgentError("agent_policy_violation","SYNTHETIC-ARGUMENTS",policy);
+    }},{session:"safe-policy-detail",message:"问",llm:CLAUDE}), (error:unknown)=>error instanceof ChatError&&error.message.includes(expected)&&!error.message.includes("SYNTHETIC"));
+  }
+});
+
 test("本地 Agent 的内部诊断不按 message 透传，只按受控错误码生成产品文案", async () => {
   resetChatSessions();
   await assert.rejects(

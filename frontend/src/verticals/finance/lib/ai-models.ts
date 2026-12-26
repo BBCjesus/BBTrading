@@ -58,7 +58,7 @@ export const PROVIDER_BASE: Partial<Record<ProviderId, string>> = {
 export const AI_MODELS: ModelConfig[] = [
   // —— 订阅档（免 API key，用这台机器上已登录的 Agent CLI）——
   // 可用性不在这里写死：设置页从后端实时检测本机是否安装、是否登录。
-  // ⚠️ 订阅档这一栏的 `id` 表示订阅线路；Codex 的模型在 `CODEX_MODEL_CHOICES` 单独选择。
+  // 订阅档的 id 表示订阅线路；Codex 模型由本机 CLI model/list 查询后单独选择。
   //    Codex 可选模型来自官方 CLI 模型目录；设置时会用真实订阅调用探测账号权限。
   { id: "codex", name: "Codex 订阅", description: "用本机 Codex CLI 的 ChatGPT 登录，免 API key", provider: "cli-codex" },
   { id: "claude-code", name: "Claude Code", description: "用本机 Claude Code 的订阅登录，免 API key", provider: "cli-claude" },
@@ -84,7 +84,7 @@ export const AI_MODELS: ModelConfig[] = [
 
 export const SUBSCRIPTION_MODELS = AI_MODELS.filter((m) => isCliProvider(m.provider));
 export const API_MODELS = AI_MODELS.filter((m) => !isCliProvider(m.provider));
-/** Codex CLI ChatGPT subscription model ids accepted by the current Codex CLI. */
+/** Historical display names only. The model picker queries the local CLI instead. */
 export const CODEX_MODEL_CHOICES = [
   { id: "gpt-6-luna", name: "GPT-6 Luna" },
   { id: "gpt-6.1-sol", name: "GPT-6.1 Sol" },

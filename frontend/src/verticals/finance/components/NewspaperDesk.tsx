@@ -1,53 +1,69 @@
 import { useEffect, useState } from "react";
 import { newsJson } from "@/components/NewsHub";
 import { Link, useSearchParams } from "react-router-dom";
-import { backend } from "@/lib/backend";
+import { backend, type NewspaperGeneration, type NewspaperPlanInfo } from "@/lib/backend";
+import { NewspaperRangeDialog } from "@/components/NewspaperRangeDialog";
 import { CODEX_MODEL_CHOICES } from "@/lib/ai-models";
-import { newspaperIssues, type Edition, type NewspaperIssue } from "@/data/newspaper";
+import { type Edition, type NewspaperIssue } from "@/data/newspaper";
 
-const editions: { id: Edition; name: string; schedule: string }[] = [
-  { id: "hourly", name: "时报", schedule: "每日 06:00、12:00、18:00、24:00，每期覆盖前 6 小时" },
-  { id: "daily", name: "日报", schedule: "每日 09:00" },
-  { id: "weekly", name: "周报", schedule: "每周日 22:00" },
+const editions: { id: Edition; name: string }[] = [
+  { id: "hourly", name: "时报" },
+  { id: "daily", name: "日报" },
+  { id: "weekly", name: "周报" },
 ];
-
+const autoNoticeKey = "bb-newspaper-auto-notice:v1";
 
 export function NewspaperDesk() {
   const [params, setParams] = useSearchParams();
   const [published, setPublished] = useState<NewspaperIssue[]>([]);
-  const [publicationStatus, setPublicationStatus] = useState("正在查询后台出刊状态");
   const [currentModel, setCurrentModel] = useState("正在读取");
+  const [configured, setConfigured] = useState(false);
+  const [manual, setManual] = useState<NewspaperGeneration | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [generationError, setGenerationError] = useState("");
+  const [plan,setPlan]=useState<NewspaperPlanInfo|null>(null);
+  const [choosingRange,setChoosingRange]=useState(false),[savingCycle,setSavingCycle]=useState(false);
+  const running = manual?.state === "collecting" || manual?.state === "generating";
   useEffect(() => {
     const controller = new AbortController();
     const refresh = () => {
-      void newsJson<{ issues: NewspaperIssue[]; status: { state: string } }>("/api/newspaper", controller.signal)
-        .then(data => { if (!controller.signal.aborted) { setPublished(data.issues); setPublicationStatus(data.status.state); } })
-        .catch(() => { if (!controller.signal.aborted) setPublicationStatus("暂时无法读取后台刊物"); });
+      void newsJson<{ issues: NewspaperIssue[]; status: { state: string }; manual: NewspaperGeneration | null }>("/api/newspaper", controller.signal)
+        .then(data => { if (!controller.signal.aborted) { setPublished(data.issues); setManual(data.manual); } })
+        .catch(() => { if (!controller.signal.aborted) setGenerationError("暂时无法读取后台刊物，请稍后刷新。"); });
     };
     refresh();
-    const timer = setInterval(refresh, 60_000);
-    void Promise.all([backend.newspaperModel(controller.signal), backend.product()])
-      .then(([newspaper, product]) => {
+    const timer = setInterval(refresh, running ? 2000 : 60_000);
+    return () => { controller.abort(); clearInterval(timer); };
+  }, [running]);
+  useEffect(() => {
+    const controller = new AbortController();
+    void backend.newspaperModel(controller.signal)
+      .then(newspaper => {
         if (controller.signal.aborted) return;
         const selection = newspaper.selection;
-        const provider = selection?.provider ?? product.provider.profile;
+        const provider = selection?.provider;
+        setConfigured(Boolean(selection));
         let model = selection?.model?.trim();
         if (provider === "cli-codex" && !model) {
-          model = selection ? CODEX_MODEL_CHOICES[0].id : "gpt-6.1-sol";
+          model = CODEX_MODEL_CHOICES[0].id;
         }
         if (!model && provider) {
           const optionModel = newspaper.options.find(option => option.id === provider)?.model;
-          const configuredModel = product.defaults.model;
-          model = typeof configuredModel === "string" && configuredModel.trim()
-            ? configuredModel.trim() : optionModel ?? undefined;
+          model = optionModel ?? undefined;
         }
         const knownModel = CODEX_MODEL_CHOICES.find(option => option.id === model)?.name;
-        setCurrentModel(model ? knownModel ?? model : "未配置");
+        setCurrentModel(model ? knownModel ?? model : selection ? (newspaper.options.find(item=>item.id===provider)?.label??provider)+" · 默认模型" : "未配置");
       })
       .catch(() => { if (!controller.signal.aborted) setCurrentModel("暂不可用"); });
-    return () => { controller.abort(); clearInterval(timer); };
+    return () => controller.abort();
   }, []);
-  const issues = [...new Map([...published, ...newspaperIssues].map(item => [item.id, item])).values()]
+  useEffect(()=>{
+    let active=true;
+    const refresh=()=>void backend.newspaperPlan().then(value=>{if(active)setPlan(value);}).catch(()=>{if(active)setGenerationError("出刊周期暂时无法读取，请稍后刷新。");});
+    refresh();const timer=setInterval(refresh,60000);
+    return()=>{active=false;clearInterval(timer);};
+  },[]);
+  const issues = [...published]
     .sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt));
   const edition = editions.find(item => item.id === params.get("edition")) ?? editions[0]!;
   const available = issues.filter(item => item.edition === edition.id);
@@ -61,6 +77,42 @@ export function NewspaperDesk() {
     setParams(next, { preventScrollReset: true });
   }
 
+  async function generate(range: {start:string;end:string}) {
+    if (submitting || running || !configured) return;
+    setSubmitting(true); setGenerationError("");
+    try {
+      if(Date.parse(range.start)>=Date.parse(range.end))throw new Error("结束时间须晚于开始时间。");
+      const result = await backend.generateNewspaper(edition.id,range);
+      setManual(result.task);
+      setChoosingRange(false);
+      if (result.existing && result.task.issueId) openEdition(result.task.edition, result.task.issueId);
+    } catch (error) { setGenerationError(error instanceof Error ? error.message : "出刊请求未完成，请重试。"); }
+    finally { setSubmitting(false); }
+  }
+
+  async function changeCycle(hours:number){
+    if(!plan||running||submitting||savingCycle)return;
+    setSavingCycle(true);setGenerationError("");
+    try{setPlan(await backend.saveNewspaperPlan({...plan.plan,hours}));if(edition.id!=='weekly')openEdition(hours===24?'daily':'hourly');}
+    catch(error){setGenerationError(error instanceof Error?error.message:"周期保存失败，请重试。");}
+    finally{setSavingCycle(false);}
+  }
+
+  async function toggleAutomatic(enabled:boolean){
+    if(!plan||running||submitting||savingCycle||!configured)return;
+    if(enabled){
+      let acknowledged=false;
+      try{acknowledged=localStorage.getItem(autoNoticeKey)==='true';}catch{/* Ask again when browser storage is unavailable. */}
+      if(!acknowledged&&!window.confirm(`开启后将每${plan.plan.hours}小时调用出刊AI，持续消耗模型额度。首次自动出刊：${plan.nextTime}（北京时间）。程序关闭或电脑休眠期间无法出刊，不立即补刊。是否开启？`))return;
+    }
+    setSavingCycle(true);setGenerationError("");
+    try{
+      setPlan(await backend.saveNewspaperPlan({...plan.plan,enabled}));
+      if(enabled){try{localStorage.setItem(autoNoticeKey,'true');}catch{/* Confirmation remains required next time. */}}
+    }catch(error){setGenerationError(error instanceof Error?error.message:"自动出刊设置保存失败，请重试。");}
+    finally{setSavingCycle(false);}
+  }
+
   return <section className="glass overflow-hidden" aria-label="报纸">
     <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-3 border-b border-border px-4 py-3">
       <div role="group" aria-label="刊物类型" className="flex gap-2">
@@ -68,9 +120,13 @@ export function NewspaperDesk() {
           className="rounded-md border border-border px-3 py-1.5 text-sm hover:bg-muted/40 aria-pressed:border-primary aria-pressed:text-primary"
           onClick={() => openEdition(item.id)}>{item.name}</button>)}
       </div>
-      <span className="ml-auto text-xs text-muted-foreground">{publicationStatus} · 北京时间</span>
-      <span className="text-xs text-muted-foreground">出刊模型：{currentModel}</span>
+      <span className="ml-auto text-xs text-muted-foreground">出刊模型：{currentModel}</span>
       <Link className="text-xs text-primary hover:underline" to="/settings/ai?type=newspaper">配置出刊 AI</Link>
+      {edition.id==='hourly'&&<>
+        <label className="flex items-center gap-2 text-xs text-muted-foreground"><input type="checkbox" role="switch" aria-label="自动出刊" checked={plan?.plan.enabled??false} disabled={!plan||!configured||running||submitting||savingCycle} onChange={event=>void toggleAutomatic(event.target.checked)} className="accent-primary"/>自动出刊</label>
+        <label className="flex items-center gap-2 text-xs text-muted-foreground">出刊周期<select aria-label="出刊周期" className="rounded border border-border bg-background px-2 py-1.5" disabled={!plan||running||submitting||savingCycle} value={plan?.plan.hours??6} onChange={event=>void changeCycle(Number(event.target.value))}>{[1,2,4,6,12,24].map(hours=><option key={hours} value={hours}>{hours}小时</option>)}</select></label>
+      </>}
+      <button type="button" disabled={!configured || !plan || submitting || running || savingCycle} onClick={() => {setGenerationError("");setChoosingRange(true);}} className="rounded border border-primary px-3 py-1.5 text-sm text-primary disabled:opacity-50">{submitting ? "正在提交…" : running ? "正在出刊…" : "手动选择范围"}</button>
       {issue && <label className="flex items-center gap-2 text-xs text-muted-foreground">
         往期
         <select className="rounded border border-border bg-background px-2 py-1.5 text-foreground"
@@ -81,10 +137,18 @@ export function NewspaperDesk() {
         </select>
       </label>}
     </div>
+    {(!configured||manual||(generationError&&!choosingRange))&&<div className="space-y-2 px-4 py-2 text-xs text-muted-foreground">
+      {!configured && <p>请先配置并保存出刊 AI，不会自动使用投研 AI。</p>}
+      {manual && <p role={manual.state === "failed" ? "alert" : "status"}>{manual.message}</p>}
+      {generationError && !choosingRange && <p role="alert">{generationError}</p>}
+      {manual?.state === "completed" && manual.issueId && <button type="button" className="text-primary" onClick={() => openEdition(manual.edition, manual.issueId)}>查看本期</button>}
+    </div>}
+    {choosingRange&&<NewspaperRangeDialog edition={edition.id} hours={plan?.plan.hours??6} busy={submitting} error={generationError} close={()=>setChoosingRange(false)} generate={generate}/>}
     {issue ? <article className="max-w-[88rem] space-y-6 px-4 py-5" aria-labelledby="issue-heading">
       <header>
         <h3 id="issue-heading" className="text-lg font-semibold">{issue.label}</h3>
         <p className="mt-1 text-xs text-muted-foreground">覆盖时段 {issue.window}</p>
+        {issue.generatedAt&&<p className="mt-1 text-xs text-muted-foreground">实际生成时间：{new Date(issue.generatedAt).toLocaleString("zh-CN",{timeZone:"Asia/Shanghai",hour12:false})}（北京时间） · 使用模型：{issue.writer?.provider} / {issue.writer?.model}</p>}
         {issue.coverage && <p className="mt-1 text-xs text-muted-foreground">{issue.coverage}</p>}
       </header>
       <section aria-label="置顶快讯" className="rounded-md border border-border bg-muted/15 px-4 py-3">
@@ -146,7 +210,7 @@ export function NewspaperDesk() {
       </section>}
     </article> : <div className="px-4 py-7 text-sm">
       <p>暂无{edition.name}。</p>
-      <p className="mt-2 text-xs text-muted-foreground">计划出刊时间 · {edition.schedule}（北京时间）</p>
+      <p className="mt-2 text-xs text-muted-foreground">配置出刊 AI 后，可点击“手动选择范围”选择时间并生成。</p>
     </div>}
   </section>;
 }

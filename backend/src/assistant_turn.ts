@@ -2,11 +2,13 @@ import crypto from "node:crypto";
 import { chatSend, ChatError } from "./chat.ts";
 import type { AssistantTool } from "./assistant_bridge.ts";
 import { chatLengthProblem, MAX_WITH_PAGE, splitPageContext } from "./page_context.ts";
+import { PUBLIC_AI_POLICY } from "./public_ai_policy.ts";
 
 const history = new Map<string, { turns: { role: string; text: string }[]; used: number; busy: boolean;
   pending?: { question: string; reply: ReturnType<typeof chatSend> } }>();
 const PROMPT = `你是 BBTrading 的研究助手。使用本轮实际提供的工具主动完成请求。
 你可以联网搜索、读取公开网页、调用产品数据源、查询研究记录与知识档案、运行工具目录里的确定性计算。
+只使用本轮明确提供的产品工具。联网检索使用产品 search_web，读取网页使用产品 read_web_page；Codex需要exec/wait编排时，只用于调用这些产品工具，不授权系统命令、内建web_search、文件修改或子代理。需要分步分析时用文字组织，不调用未提供的计划工具。
 需要新信息就实际调用工具，不要让用户自己换页面，不要声称不能联网或没有工具。
 解释概念、梳理思路、翻译这类不需要新数据的问题直接回答，不必调用工具。
 普通问候简短自然回复即可，不要枚举限制、协议、环境变量、版本或后台配置，除非用户明确询问。
@@ -55,7 +57,7 @@ export async function assistantTurn(
     const { sourceKey: _sourceKey, ...chatOptions } = opts;
     const turn = await complete({
       ...chatOptions, persistent: false, timeoutMs: 600_000, maxMessage: MAX_WITH_PAGE,
-      developerInstructions: PROMPT, preambleText: "",
+      developerInstructions: PROMPT + "\n\n" + PUBLIC_AI_POLICY, preambleText: "",
       contextText: [opts.contextText ?? "", active.turns.length ? `【历史对话，仅作上下文】\n${JSON.stringify(active.turns)}` : ""].filter(Boolean).join("\n\n"),
     }, req);
     // 历史只记问题:页面数据每轮都会重新带上,记进去只会把历史挤满、把早先的对话挤掉

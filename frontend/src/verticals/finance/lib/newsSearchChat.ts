@@ -1,9 +1,10 @@
 import { useSyncExternalStore } from "react";
 import { chatSyncOf, dropChat, loadChat, persistChat, sessionId, type AiMsg } from "../../../core/ai/useAiChat";
 import { sendInvestmentAi } from "./investmentAi";
+import { ApiError } from "./backend";
 
 const prefix = "news-ai-search-";
-type SearchChat = { messages: AiMsg[]; session?: string; request?: AbortController; error?: string; warning?: string };
+type SearchChat = { messages: AiMsg[]; session?: string; request?: AbortController; requestStartedAt?: number; error?: string; failure?: { code: string; status: number }; warning?: string };
 const chats = new Map<string, SearchChat>();
 const listeners = new Set<() => void>();
 
@@ -39,7 +40,7 @@ export async function submitNewsSearch(id: string, text: string, decorate?: (tex
   const sync = chatSyncOf(prefix + id, before.messages);
   const createdAt = Date.now();
   const messages: AiMsg[] = [...before.messages, { role: "user", content: question, createdAt, executionMode: "agent" }];
-  write(id, { ...before, messages: [...messages, { role: "assistant", content: "", partial: true }], request, error: undefined });
+  write(id, { ...before, messages: [...messages, { role: "assistant", content: "", partial: true }], request, requestStartedAt: createdAt, error: undefined, failure: undefined });
   try {
     const history = !before.session && before.messages.length
       ? before.messages.slice(-2).map(item => (item.role === "user" ? "用户：" : "AI：") + item.content.slice(0, 450)).join("\n")
@@ -59,7 +60,8 @@ export async function submitNewsSearch(id: string, text: string, decorate?: (tex
       warning: saved.saved ? undefined : "浏览器未能保存这轮对话，请复制重要内容。" });
   } catch (cause) {
     if (chats.get(id)?.request !== request) return;
-    write(id, { ...before, error: cause instanceof Error ? cause.message : "搜索失败，请重试。" });
+    const failure = cause instanceof ApiError ? { code: /^[a-z][a-z0-9_]{0,63}$/.test(cause.code) ? cause.code : "request_failed", status: cause.status } : undefined;
+    write(id, { ...before, error: cause instanceof Error ? cause.message : "搜索失败，请重试。", failure });
   }
 }
 

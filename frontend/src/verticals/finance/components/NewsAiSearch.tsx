@@ -65,10 +65,11 @@ function ResultChat({ tab, run, onRerun, rerunning }: { tab: SearchTab; run: Sea
       请先<Link className="text-primary hover:underline" to="/settings/ai?type=investment">配置投研 AI</Link>，然后重新搜索。
     </p>}
     {chat.messages.length > 0 && <div className="max-h-[38rem] overflow-y-auto">
-      <AiMessages msgs={chat.messages} loading={loading} err={chat.error ?? null} info={chat.warning ?? null} />
+      <AiMessages msgs={chat.messages} loading={loading} waitingStartedAt={chat.requestStartedAt} err={chat.error ?? null} info={chat.warning ?? null} />
     </div>}
     {chat.messages.length === 0 && <p className="px-3 py-2 text-sm text-muted-foreground" role={chat.error ? "alert" : "status"}>{chat.error ?? "这次搜索暂无结果。"}</p>}
-    <p className="border-t border-border px-3 py-2 text-[11px] text-muted-foreground">可选中某条资讯内容，再点页面上出现的“添加到事件视界”。AI 检索可能不完整，请打开来源核对。</p>
+    {chat.error && chat.failure && <details className="px-3 pb-3 text-xs text-muted-foreground"><summary className="cursor-pointer">错误详情</summary><p className="mt-2">错误类型：{chat.failure.code} · HTTP 状态：{chat.failure.status || "未收到响应"}</p></details>}
+    <p className="border-t border-border px-3 py-2 text-[11px] text-muted-foreground">AI 检索可能不完整，请打开来源核对。</p>
     <AiComposer placeholder={runtime.status === "ok" ? "继续追问或补充搜索条件，回车发送" : "请先配置投研 AI"}
       disabled={runtime.status !== "ok" || loading} onSend={text => void submitNewsSearch(tab.id, text)}
       onStop={loading ? () => stopNewsSearch(tab.id) : undefined} />

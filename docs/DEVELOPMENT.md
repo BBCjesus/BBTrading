@@ -1,9 +1,9 @@
 # 开发与验证
 
-唯一编辑目录：H:/Engineering/BBTrading/repository。
+源码按独立工作树维护，当前公开版仅在 `H:/Engineering/BBTrading/public-worktree` 修改和验证。下文旧实例历史不作为本工作树的启动依据，公开版隔离试用见 [PUBLIC_LITE](PUBLIC_LITE.md)。
 
 ```powershell
-Set-Location H:\Engineering\BBTrading\repository
+Set-Location H:\Engineering\BBTrading\public-worktree
 npm.cmd run typecheck --prefix frontend
 npm.cmd run typecheck --prefix backend
 npm.cmd run build --prefix frontend
@@ -24,6 +24,6 @@ test-environment/启动测试.cmd 使用独立虚构数据与端口，关闭调�
 
 main 保存稳定源码。新增功能使用独立功能分支，不预建无用分支；用户试用确认后将功能提交合并到本地 main。提交前查看 git status、git diff，只暂存本次明确的文件，然后检查 git diff --cached 和 git diff --cached --check。
 
-不要自动 git add .、强推、重写已有历史或复制其他项目的 .git。Git 操作只在 repository 内进行；production/app 是发布载荷，不能当作第二个源码仓库。
+不要自动 git add .、强推、重写已有历史或复制其他项目的 .git。Git 操作仅在当前聊天绑定的工作树内进行；production/app 是发布载荷，不能当作第二个源码仓库。
 
 远端仓库和推送范围明确后才上传。真实数据、用户配置、令牌、浏览器资料、环境、日志和备份不进入 Git。发布仍走 docs/DEPLOYMENT.md 的受控流程，push 不会自动部署或迁移数据。

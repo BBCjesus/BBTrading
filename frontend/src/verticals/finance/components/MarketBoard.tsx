@@ -1,52 +1,73 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, ChevronRight, Globe, Pencil, Plus, RefreshCw, X } from "lucide-react";
+import { Link } from "react-router-dom";
+import { useMarketEnhancement, setMarketEnhancement, marketEnhancementEnabled } from "@/hooks/useMarketEnhancement";
+import { isEnhancedSymbol, visibleMarketSymbols } from "@/lib/marketAccess";
 import { storageGet, storageSet } from "@/lib/storage";
 import { intradayAverage, marketChartOption, parseMaPeriods } from "@/lib/marketChart";
 import { usePalette } from "@/components/ui/chartPalette";
 import { WatchSymbolSearch, type WatchCandidate } from "@/components/WatchSymbolSearch";
 const Chart = lazy(async () => ({ default: (await import("@/components/ui/EChart")).EChart }));
-export const MARKET_GROUPS = ["A股/港股", "海外", "币安合约", "商品宏观"] as const;
+export const MARKET_GROUPS = ["A股", "亚太", "美股", "币安合约", "商品宏观"] as const;
 type MarketGroupName = (typeof MARKET_GROUPS)[number];
 const groupSources: Record<MarketGroupName, string[]> = {
- "A股/港股": ["A股", "港股"], "海外": ["美股", "海外"],
+ "A股": ["A股"], "亚太": ["港股", "海外"], "美股": ["美股"],
  "商品宏观": ["商品宏观"], "币安合约": ["币安合约"],
 };
 type CustomMarketItem = { symbol: string; name: string; kind: WatchCandidate["kind"]; group: MarketGroupName };
 type GlobalMarketConfig = { hidden: string[]; custom: CustomMarketItem[] };
+// 公开版精简默认列表；用户仍可通过管理标的自行添加。
+const excludedDefaultSymbols = new Set(["sz399673", "sh000688", "NDX", "SQQQUSDT", "sh000300"]);
 const GLOBAL_MARKET_CONFIG_KEY = "bb-global-market-config:v1";
-function readGlobalMarketConfig(): GlobalMarketConfig {
+export function readGlobalMarketConfig(): GlobalMarketConfig {
  try {
   const raw = JSON.parse(storageGet(GLOBAL_MARKET_CONFIG_KEY) ?? "null");
   if (!raw || typeof raw !== "object") return { hidden: [], custom: [] };
   const hidden = Array.isArray(raw.hidden) ? raw.hidden.filter((key: unknown): key is string => typeof key === "string") : [];
-  const custom = Array.isArray(raw.custom) ? raw.custom.filter((item: unknown): item is CustomMarketItem => {
-   if (!item || typeof item !== "object") return false;
+  const custom = Array.isArray(raw.custom) ? raw.custom.flatMap((item: unknown): CustomMarketItem[] => {
+   if (!item || typeof item !== "object") return [];
    const value = item as CustomMarketItem;
-   return typeof value.symbol === "string" && typeof value.name === "string" && ["stock","index","contract"].includes(value.kind) && MARKET_GROUPS.includes(value.group);
+   const oldGroup = String(value.group);
+   const group = oldGroup === "A股/港股" ? (/^hk|\.HK$/i.test(value.symbol) ? "亚太" : "A股")
+    : oldGroup === "海外" ? (["N225","KS200"].includes(value.symbol) ? "亚太" : "美股") : oldGroup;
+   return typeof value.symbol === "string" && typeof value.name === "string" && ["stock","index","contract"].includes(value.kind) && MARKET_GROUPS.includes(group as MarketGroupName)
+    ? [{...value, group: group as MarketGroupName}] : [];
   }) : [];
   return { hidden, custom };
  } catch { return { hidden: [], custom: [] }; }
 }
-export type Item = { key: string; name: string; price: number | null; change: number | null; change_pct: number | null; quote_time: string | number | null; source: string; note: string; marketGroup?: MarketGroupName; volume?: number; previous_volume?: number; volume_change_pct?: number; volume_unit?: string; volume_note?: string; volume_source?: string; volume_date?: number; previous_volume_date?: number; funding_rate?: number; mark_price?: number };
+export type Item = { stale?: boolean; key: string; name: string; price: number | null; change: number | null; change_pct: number | null; quote_time: string | number | null; source: string; note: string; marketGroup?: MarketGroupName; volume?: number; previous_volume?: number; volume_change_pct?: number; volume_unit?: string; volume_note?: string; volume_source?: string; volume_date?: number; previous_volume_date?: number; funding_rate?: number; mark_price?: number };
 export type Plot = { bars: (number | null)[][]; source?: string; session_dates?: string[]; interval_minutes?: number; previous_close?: number; coverage_note?: string; error?: string };
-const tone = (x: number | null, group: string) => x == null || x === 0 ? "text-muted-foreground" : (x > 0) === !["A股","港股","A股/港股"].includes(group) ? "text-success" : "text-danger";
+const tone = (x: number | null) => x == null || x === 0 ? "text-muted-foreground" : x > 0 ? "text-danger" : "text-success";
 const number = (x: number | null) => x == null ? "—" : x.toLocaleString("zh-CN", { maximumFractionDigits: 3 });
 const signed = (x: number | null) => x == null ? "—" : `${x > 0 ? "+" : ""}${number(x)}`;
 const difference = (value: number | null | undefined, base: number | null | undefined) =>
  value == null || base == null ? null : value - base;
 const timestamp = (x: string | number | null) => typeof x === "number" ? new Date(x * 1000).toLocaleString("zh-CN", { hour12: false }) : x ? x.replace(/^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})$/, "$1-$2-$3 $4:$5:$6") : "未提供";
 export async function request<T>(params: Record<string, string>, signal: AbortSignal): Promise<T> {
+ if (!marketEnhancementEnabled()) {
+  if (params.mode === "contracts" || params.group === "币安合约") return { items: [] } as T;
+  if (params.mode === "chart" && isEnhancedSymbol(params.symbol ?? "")) return { bars: [], error: "增强行情已关闭；可在行情页的管理标的中开启。" } as T;
+  if (params.mode === "watch") {
+   const symbols = visibleMarketSymbols(JSON.parse(params.symbols ?? "[]"), false);
+   if (!symbols.length) return { items: [] } as T;
+   params = { ...params, symbols: JSON.stringify(symbols) };
+  }
+ }
  const r = await fetch(`/api/board?${new URLSearchParams(params)}`, { signal });
  if (!r.ok) throw new Error("行情连接失败，请稍后重试"); return r.json();
 }
 export function MarketBoard() {
+ const enhanced = useMarketEnhancement();
+ const visibleGroups = MARKET_GROUPS.filter(group => enhanced || group !== "币安合约");
  const [refresh, setRefresh] = useState(0), [selected, setSelected] = useState<Item | null>(null);
  const [config,setConfig]=useState<GlobalMarketConfig>(readGlobalMarketConfig),[manage,setManage]=useState(false);
- const [addGroup,setAddGroup]=useState<MarketGroupName>("A股/港股"),[code,setCode]=useState(""),[candidate,setCandidate]=useState<WatchCandidate|null>(null),[configError,setConfigError]=useState("");
+ const [addGroup,setAddGroup]=useState<MarketGroupName>("A股"),[code,setCode]=useState(""),[candidate,setCandidate]=useState<WatchCandidate|null>(null),[configError,setConfigError]=useState("");
  useEffect(()=>storageSet(GLOBAL_MARKET_CONFIG_KEY,JSON.stringify(config)),[config]);
  function addGlobalItem(){
   if(!candidate){setConfigError("请先从搜索结果中选择一个标的。");return;}
-  const group=candidate.kind==="contract"?"币安合约":addGroup;
+  if(!enhanced&&isEnhancedSymbol(candidate.symbol,candidate.kind)){setConfigError("增强行情已关闭，请先开启后再添加该标的。");return;}
+  const group=candidate.kind==="contract"?"币安合约":!enhanced&&addGroup==="币安合约"?"A股":addGroup;
   if(config.custom.some(item=>item.symbol===candidate.symbol&&item.group===group)){setConfigError("该标的已经在这个分组中。");return;}
   setConfig(current=>({hidden:current.hidden.filter(key=>key!==candidate.symbol),custom:[...current.custom,{symbol:candidate.symbol,name:candidate.name,kind:candidate.kind,group}]}));
   setCode("");setCandidate(null);setConfigError("");
@@ -54,99 +75,20 @@ export function MarketBoard() {
  function removeGlobalItem(symbol:string){setConfig(current=>({hidden:[...new Set([...current.hidden,symbol])],custom:current.custom.filter(item=>item.symbol!==symbol)}));}
  return <section className="glass mb-3 overflow-hidden" aria-labelledby="market-board-title">
   <div className="workspace-panel-head"><h2 id="market-board-title" className="flex items-center gap-2"><Globe className="h-4 w-4 text-primary"/> 全球市场</h2><div className="flex items-center gap-3"><button type="button" onClick={()=>{setManage(!manage);setConfigError("");}} aria-pressed={manage} className={`flex items-center gap-1 text-xs ${manage?"text-primary":"text-muted-foreground"}`}><Pencil className="h-3.5 w-3.5"/>{manage?"完成管理":"管理标的"}</button><button onClick={()=>setRefresh(x=>x+1)} className="flex items-center gap-1 text-xs text-muted-foreground" aria-label="刷新市场行情"><RefreshCw className="h-3.5 w-3.5"/>刷新全部</button></div></div>
+  {manage&&<div className="flex flex-wrap items-center gap-3 border-b border-border px-3 py-2 text-xs">
+   <label className="inline-flex items-center gap-2"><input type="checkbox" checked={enhanced} onChange={event=>{setMarketEnhancement(event.currentTarget.checked);setCandidate(null);setCode("");if(!event.currentTarget.checked)setAddGroup("A股");}} />启用美股个股与币安合约</label>
+   <span className="text-muted-foreground">关闭时隐藏相关行情并暂停自动取数，保留已有记录；投研 GPT 仍可查询相关资料。</span>
+   <Link to="/settings/sources" className="text-primary hover:underline">行情源说明</Link>
+  </div>}
   {manage&&<form onSubmit={event=>{event.preventDefault();addGlobalItem();}} className="space-y-2 border-b border-border bg-muted/15 p-3">
-   <div className="flex flex-wrap items-center gap-2 text-xs"><label htmlFor="global-market-group">添加到</label><select id="global-market-group" value={addGroup} onChange={event=>setAddGroup(event.target.value as MarketGroupName)} className="rounded border border-border bg-background px-2 py-1.5">{MARKET_GROUPS.map(group=><option key={group}>{group}</option>)}</select><button type="submit" disabled={!candidate} className="inline-flex items-center gap-1 rounded border border-primary bg-primary/10 px-3 py-1.5 text-primary disabled:opacity-50"><Plus className="h-3.5 w-3.5"/>添加标的</button></div>
+   <div className="flex flex-wrap items-center gap-2 text-xs"><label htmlFor="global-market-group">添加到</label><select id="global-market-group" value={!enhanced&&addGroup==="币安合约"?"A股":addGroup} onChange={event=>setAddGroup(event.target.value as MarketGroupName)} className="rounded border border-border bg-background px-2 py-1.5">{visibleGroups.map(group=><option key={group}>{group}</option>)}</select><button type="submit" disabled={!candidate} className="inline-flex items-center gap-1 rounded border border-primary bg-primary/10 px-3 py-1.5 text-primary disabled:opacity-50"><Plus className="h-3.5 w-3.5"/>添加标的</button></div>
    <WatchSymbolSearch value={code} picked={candidate} onChange={value=>{setCode(value);setCandidate(null);setConfigError("");}} onPick={value=>{setCandidate(value);if(value.kind==="contract")setAddGroup("币安合约");setConfigError("");}} label="搜索要加入全球市场的标的"/>
    {configError&&<p role="alert" className="text-xs text-warning">{configError}</p>}
-   <p className="text-[10px] text-muted-foreground">右侧 × 可将代码从全球市场隐藏；配置保存在本机。DD373“其他”是独立走势模块，不在此处管理。</p>
+   <p className="text-[10px] text-muted-foreground">右侧 × 可将代码从全球市场隐藏；配置保存在本机。</p>
   </form>}
-  {MARKET_GROUPS.map(group=><MarketGroup key={group} group={group} refresh={refresh} select={setSelected} manage={manage} customItems={config.custom} hiddenSymbols={config.hidden} onRemove={removeGlobalItem}/>)}
-  <OtherMarkets refresh={refresh} />
+  {visibleGroups.map(group=><MarketGroup key={group} group={group} refresh={refresh} select={setSelected} manage={manage} customItems={config.custom.filter(item=>enhanced||!isEnhancedSymbol(item.symbol,item.kind))} hiddenSymbols={config.hidden} onRemove={removeGlobalItem}/>)}
   <p className="border-t border-border px-3 py-1.5 text-[10px] text-muted-foreground">点击查看走势及来源。按报价时间判断新旧，刷新不代表逐笔实时；商品为期货参考价，合约按24小时口径。</p>
-  {selected && <Details key={selected.key} item={selected} close={()=>setSelected(null)}/>}
- </section>;
-}
-
-type CoinTrend = { points: { date: string; ratio: number | null }[]; quote?: { ratio: number }; checkedAt?: number; error?: string };
-const coinTrendRefreshMs = 10 * 60_000;
-
-function OtherMarkets({ refresh }: { refresh: number }) {
- const [collapsed, setCollapsed] = useState(() => storageGet("bb-market-collapsed-其他") === "true");
- const [trend, setTrend] = useState<CoinTrend>();
- const [busy, setBusy] = useState(false);
- const [error, setError] = useState("");
- const handledRefresh = useRef(0);
- const palette = usePalette();
- useEffect(() => {
-  if (collapsed) return;
-  const controller = new AbortController();
-  let timer: ReturnType<typeof setTimeout>;
-  async function load() {
-   if (!document.hidden) {
-    setBusy(true);
-    try {
-     const manual = refresh !== handledRefresh.current;
-     handledRefresh.current = refresh;
-     const response = await request<CoinTrend>(manual ? { mode: "dd373", refresh: "1" } : { mode: "dd373" }, controller.signal);
-     if (!controller.signal.aborted) {
-      setError(response.error ?? "");
-      if (!response.error) setTrend(response);
-     }
-    } catch {
-     if (!controller.signal.aborted) setError("DD373 游戏币走势暂不可用，请稍后刷新。");
-    } finally {
-     if (!controller.signal.aborted) setBusy(false);
-    }
-   }
-   if (!controller.signal.aborted) timer = setTimeout(load, document.hidden ? 30_000 : coinTrendRefreshMs);
-  }
-  void load();
-  return () => { controller.abort(); clearTimeout(timer); };
- }, [collapsed, refresh]);
-
- const latest = trend?.points.filter(point => point.ratio != null).at(-1);
- const quote = trend?.quote?.ratio;
- const displayRatio = quote ?? latest?.ratio;
- const option = useMemo(() => ({
-  animation: false,
-  grid: { left: 48, right: 24, top: 12, bottom: 28 },
-  tooltip: {
-   trigger: "axis" as const, renderMode: "richText" as const,
-   backgroundColor: palette.tooltipBg, textStyle: { color: palette.tooltipText },
-   valueFormatter: (value: unknown) => typeof value === "number" ? `1 元 = ${value.toFixed(2)} 万金币` : "无数据",
-  },
-  xAxis: { type: "category" as const, data: trend?.points.map(point => point.date.slice(5)), axisLabel: { color: palette.text } },
-  yAxis: { type: "value" as const, scale: true, splitNumber: 4, axisLabel: { color: palette.text }, splitLine: { lineStyle: { color: palette.grid } } },
-  series: [{
-   name: "游戏币比例", type: "line" as const, data: trend?.points.map(point => point.ratio),
-   connectNulls: false, symbolSize: 5, lineStyle: { color: palette.primary, width: 1.5 },
-   itemStyle: { color: palette.primary }, areaStyle: { color: palette.primary, opacity: 0.12 },
-  }],
- }), [trend, palette]);
-
- return <section aria-label="其他" className="border-t border-border">
-  <div className="flex items-center gap-3 bg-muted/20 px-3 py-1">
-   <h3><button type="button" aria-expanded={!collapsed} aria-controls="market-group-other"
-     className="flex min-h-6 items-center gap-1.5 rounded text-xs font-semibold text-primary hover:text-foreground focus-visible:outline-primary"
-     onClick={() => { setCollapsed(!collapsed); storageSet("bb-market-collapsed-其他", String(!collapsed)); }}>
-     {collapsed ? <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" /> : <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />}其他
-   </button></h3>
-   {!collapsed && busy && <span className="text-[10px] text-muted-foreground">更新中…</span>}
-  </div>
-  {!collapsed && <div id="market-group-other" className="max-w-[640px] px-3 py-2">
-   <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-    <p className="text-xs font-semibold">地下城与勇士 · 安徽2区 · 游戏币</p>
-    <a href="https://www.dd373.com/" target="_blank" rel="noreferrer" className="text-[11px] text-muted-foreground hover:text-primary">DD373 · 7 日走势</a>
-   </div>
-   {displayRatio != null && <p className="mt-1 text-xs text-muted-foreground">
-    1 元 = <strong className="font-mono text-primary">{displayRatio.toFixed(2)}</strong> 万金币 · {quote != null ? "当前在售参考价" : `走势最新 ${latest?.date}`}
-    {quote != null && trend?.checkedAt != null && ` · 取数 ${new Date(trend.checkedAt).toLocaleString("zh-CN", { timeZone: "Asia/Shanghai", hour12: false })}`}
-   </p>}
-   {error && <p role="status" className="mt-1 text-xs text-warning">{error}{latest && " 当前保留上次数据。"}</p>}
-   {latest && <Suspense fallback={<p className="text-xs text-muted-foreground">正在加载走势图…</p>}>
-    <Chart height={152} option={option} />
-   </Suspense>}
-  </div>}
+  {selected && (enhanced || !isEnhancedSymbol(selected.key)) && <Details key={selected.key} item={selected} close={()=>setSelected(null)}/>}
  </section>;
 }
 
@@ -156,7 +98,7 @@ function MarketGroup({group,refresh,select,manage,customItems,hiddenSymbols,onRe
  const sources = groupSources[group];
  const personalItems=useMemo(()=>customItems.filter(item=>item.group===group),[customItems,group]);
  const customSymbols=personalItems.map(item=>item.symbol).join(",");
- const combinedItems=[...sources.flatMap(source => sourceItems[source] ?? []),...customQuotes].filter(item=>!hiddenSymbols.includes(item.key));
+ const combinedItems=[...sources.flatMap(source => sourceItems[source] ?? []).filter(item=>!excludedDefaultSymbols.has(item.key)),...customQuotes].filter(item=>!hiddenSymbols.includes(item.key));
  const items=[...new Map(combinedItems.map(item=>[item.key,item])).values()];
  const storageKey = `bb-market-collapsed-${group}`;
  const [collapsed, setCollapsed] = useState(() => storageGet(storageKey) === "true");
@@ -191,7 +133,7 @@ function MarketGroup({group,refresh,select,manage,customItems,hiddenSymbols,onRe
        setCustomQuotes(personalItems.map(item=>({key:item.symbol,name:item.name,price:null,change:null,change_pct:null,quote_time:null,source:"",note:"行情暂不可用",marketGroup:group})));
       }
      }else setCustomQuotes([]);
-     setError(results.some((result,index) => index<sources.length&&result.status==="rejected")||customFailed);
+     setError(results.some((result,index) => index<sources.length&&(result.status==="rejected"||result.value.items.some(item=>item.price==null||item.stale)))||customFailed);
     }
    }
    catch{if(!ctl.signal.aborted)setError(true);}
@@ -212,9 +154,9 @@ function MarketGroup({group,refresh,select,manage,customItems,hiddenSymbols,onRe
    {items.map(i=><div key={i.key} className="group relative min-w-0">
     <button onClick={()=>select({...i,marketGroup:group})} title={`${i.source} · ${timestamp(i.quote_time)} · ${i.note}`} className="min-w-0 w-full rounded px-2 py-1.5 text-left hover:bg-muted/40 focus-visible:outline-primary">
     <p className={`truncate text-[11px] ${group==="币安合约"?"font-semibold":""}`}>{i.name}</p>
-    <p className={`mt-0.5 font-mono text-[15px] font-semibold tabular-nums ${tone(i.change_pct,group)}`}>{number(i.price)}{i.key==="TNX"&&i.price!==null?"%":""}</p>
-    <p className={`mt-0.5 font-mono text-[10px] ${tone(i.change_pct,group)}`}>{signed(i.change)} <span className="ml-1">{i.key==="TNX"?"百分点":i.change_pct==null?"—":`${signed(i.change_pct)}%`}</span></p>
-    <p className="mt-0.5 truncate text-[9px] text-muted-foreground">{i.price===null?"暂未取到行情":timestamp(i.quote_time)}</p>
+    <p className={`mt-0.5 font-mono text-[15px] font-semibold tabular-nums ${tone(i.change_pct)}`}>{number(i.price)}{i.key==="TNX"&&i.price!==null?"%":""}</p>
+    <p className={`mt-0.5 font-mono text-[10px] ${tone(i.change_pct)}`}>{signed(i.change)} <span className="ml-1">{i.key==="TNX"?"百分点":i.change_pct==null?"—":`${signed(i.change_pct)}%`}</span></p>
+    <p className="mt-0.5 truncate text-[9px] text-muted-foreground">{i.price===null?"来源暂不可用":`${i.stale?"更新失败 · ":""}${timestamp(i.quote_time)}`}</p>
     </button>
     {manage&&<button type="button" aria-label={`从全球市场移除${i.name}`} title="从全球市场移除" onClick={()=>onRemove(i.key)} className="absolute right-1 top-1 z-10 grid h-5 w-5 place-items-center rounded-full border border-border bg-card text-muted-foreground shadow hover:border-destructive hover:text-destructive"><X className="h-3 w-3"/></button>}
    </div>)}
@@ -226,8 +168,7 @@ function MarketGroup({group,refresh,select,manage,customItems,hiddenSymbols,onRe
 export function Details({ item, close }: { item: Item; close: ()=>void }) {
  const dialog = useRef<HTMLDialogElement>(null);
  const palette = usePalette();
- const greenUp = item.marketGroup === "海外" || item.marketGroup === "币安合约";
- const chartPalette = useMemo(() => greenUp ? { ...palette, rise: palette.fall, fall: palette.rise } : palette, [palette, greenUp]);
+ const chartPalette = palette;
  const [zoom,setZoom] = useState<{start:number;end:number}|null>(null);
  const [hoverIndex,setHoverIndex] = useState<number | null>(null);
  const [ma,setMa] = useState<number[]>(()=>parseMaPeriods(storageGet("bb-chart-ma") ?? "5,10,20") ?? [5,10,20]);
@@ -246,7 +187,6 @@ export function Details({ item, close }: { item: Item; close: ()=>void }) {
  const active=bars[index];
  const averageLine=useMemo(()=>intradayAverage(data?.bars??[],data?.session_dates),[data]);
  const localIntraday=/^(?:(?:sh|sz|bj)?\d{6}|\d{5}\.HK|hk(?:HSI|HSTECH))$/.test(item.key);
- const cardMarket = /^(?:(?:sh|sz|bj)?\d{6}|\d{4,5}\.HK|hk(?:\d{4,5}|HSI|HSTECH))$/i.test(item.key) ? "A股" : "美股";
  const isSessionChart = period === "intraday" || period === "five";
  const sessionDates = data?.session_dates;
  let previousClose = bars[index - 1]?.[2];
@@ -284,7 +224,7 @@ export function Details({ item, close }: { item: Item; close: ()=>void }) {
       const move = column === 5 && value != null ? difference(active?.[2], active?.[1]) : difference(value, previousClose);
       return <div key={label} className="flex justify-between gap-2">
        <dt className="shrink-0 text-muted-foreground">{label}</dt>
-       <dd className={`flex flex-wrap items-baseline justify-end gap-x-3 text-right font-medium ${tone(move, cardMarket)}`}>
+       <dd className={`flex flex-wrap items-baseline justify-end gap-x-3 text-right font-medium ${tone(move)}`}>
         {column === 2 && closePercent != null && <span className="whitespace-nowrap text-[11px]">
          {closePercent > 0 ? "+" : ""}{closePercent.toFixed(2)}%
         </span>}

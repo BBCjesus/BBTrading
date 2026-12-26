@@ -173,6 +173,12 @@ let input='';process.stdin.setEncoding('utf8');process.stdin.on('data',x=>input+
     setInterval(()=>{},1000);return;
   }
   if(process.env.FAKE_CODEX_TOOL){ev({type:'item.started',item:{id:'item_t',type:'mcp_tool_call',server:process.env.FAKE_CODEX_TOOL.split(':')[0],tool:process.env.FAKE_CODEX_TOOL.split(':')[1],arguments:{},status:'in_progress'}});}
+  if(process.env.FAKE_CODEX_ORCHESTRATION==='1'){
+    for(const tool of ['exec','wait']){
+      ev({type:'item.started',item:{id:tool,type:'tool_call',tool}});
+      ev({type:'item.completed',item:{id:tool+'-output',type:'function_call_output',name:tool}});
+    }
+  }
   ev({type:'item.completed',item:{id:'item_2',type:'agent_message',text:'先说一句过程话'}});
   const schemaAt=a.indexOf('--output-schema');
   const images=a.filter(x=>x.startsWith('--image=')).map(x=>x.slice(8));
@@ -243,18 +249,23 @@ test("Codex 参数：关闭用户配置、会话落盘、内建工具与子代�
   assert.ok(args.includes("agents.enabled=false"));
   assert.ok(args.includes('approval_policy="never"'));
   assert.ok(args.includes('web_search="disabled"'));
-  assert.ok(args.includes("features.code_mode={enabled=false,direct_only_tool_namespaces=[]}"));
+  assert.ok(args.includes('features.code_mode={enabled=false,direct_only_tool_namespaces=[],excluded_tool_namespaces=["functions","clock","collaboration"]}'));
+  assert.ok(args.some((x,i)=>x==='code_mode_host'&&args[i-1]==='--disable'));
   const dev = args.find((x) => x.startsWith("developer_instructions="))!;
   assert.equal(dev, `developer_instructions="规则 \\"引号\\" \\\\ 反斜杠\\n换行\\u007f�"`);
   assert.equal(tomlString("\u0000\t"), '"\\u0000\\t"');
   assert.ok(!args.some((x) => x.startsWith("mcp_servers.")), "普通对话不挂任何 MCP");
 });
 
-test("Codex Deep 只挂一个受控 MCP，工具白名单与 direct-only 命名空间一致", () => {
+test("Codex Deep 只挂一个受控 MCP，Code Mode 排除内建工具并禁止 host 降级", () => {
   const controlledMcp = { serverName: "vra", command: "/usr/bin/node", args: ["/app/run_tools_mcp.ts", 'x"y'],
     env: { BBTRADING_RUN_DIR: "/data/runs/r1" }, allowedTools: ["mcp__vra__read_run_file", "mcp__vra__write_stage"] };
   const args = codexArgs("SYSTEM", "/tmp/work", { controlledMcp, outputSchemaFile: "/tmp/work/output-schema.json", imageFiles: ["/tmp/work/image-1.png"] });
-  assert.ok(args.includes('features.code_mode={enabled=false,direct_only_tool_namespaces=["mcp__vra"]}'));
+  assert.ok(args.includes('features.code_mode={enabled=true,direct_only_tool_namespaces=[],excluded_tool_namespaces=["functions","clock","collaboration"]}'));
+  assert.ok(args.includes('features.code_mode_host={enabled=true,disable_in_process_fallback=true}'));
+  assert.ok(!args.some((x,i)=>x==='code_mode_host'&&args[i-1]==='--disable'));
+  const emptyArgs=codexArgs('S','/tmp',{controlledMcp:{...controlledMcp,allowedTools:[]}});
+  assert.ok(emptyArgs.some((x,i)=>x==='code_mode_host'&&emptyArgs[i-1]==='--disable'));
   assert.ok(args.includes('mcp_servers.vra.command="/usr/bin/node"'));
   assert.ok(args.includes('mcp_servers.vra.args=["/app/run_tools_mcp.ts","x\\"y"]'));
   assert.ok(args.includes('mcp_servers.vra.env={"BBTRADING_RUN_DIR"="/data/runs/r1"}'));
@@ -266,6 +277,27 @@ test("Codex Deep 只挂一个受控 MCP，工具白名单与 direct-only 命名�
     (e: unknown) => e instanceof LocalAgentError && e.code === "agent_bad_mcp");
 });
 
+test("Codex Code Mode 仅为有产品工具的请求接受exec/wait编排事件", () => {
+  const mcp={serverName:"vra",command:"node",args:[],env:{},allowedTools:["mcp__vra__read_run_file"],maxTurns:1};
+  const stream=new CodexEventStream(mcp);
+  for(const tool of ['exec','wait']){
+    assert.equal(stream.push(JSON.stringify({type:'item.started',item:{id:tool,type:'tool_call',tool}})),null);
+    assert.equal(stream.push(JSON.stringify({type:'item.completed',item:{id:tool+'-result',type:'function_call_output',name:tool}})),null);
+    for(const blocked of [new CodexEventStream(),new CodexEventStream({...mcp,allowedTools:[]})]){
+      assert.ok(blocked.push(JSON.stringify({type:'item.started',item:{id:tool,type:'tool_call',tool}})));
+    }
+  }
+  for(const item of [
+    {type:'tool_call',tool:'functions.exec'},
+    {type:'tool_call',tool:'functions.apply_patch'},
+    {type:'tool_call',tool:'mcp__other__read_run_file'},
+    {type:'command_execution',command:'synthetic forbidden command'},
+    {type:'file_change',changes:[]},
+  ]) assert.ok(new CodexEventStream(mcp).push(JSON.stringify({type:'item.started',item})));
+  for(let i=0;i<30;i++)assert.equal(stream.push(JSON.stringify({type:'item.started',item:{id:'limit-'+i,type:'tool_call',tool:'exec'}})),null);
+  assert.ok(stream.push(JSON.stringify({type:'item.started',item:{id:'over-limit',type:'tool_call',tool:'wait'}})));
+});
+
 test("Codex 事件白名单：只放行回答、推理、指定服务的白名单工具；越界立即给出终止理由", () => {
   const mcp = { serverName: "vra", command: "node", args: [], env: {}, allowedTools: ["mcp__vra__read_run_file"] };
   const ok = new CodexEventStream(mcp);
@@ -273,7 +305,9 @@ test("Codex 事件白名单：只放行回答、推理、指定服务的白名�
     '{"type":"thread.started","thread_id":"t"}',
     '{"type":"item.completed","item":{"id":"e0","type":"error","message":"Code Mode is unavailable"}}',
     "not json diagnostics",
+    '{"type":"item.started","item":{"id":"c1","type":"tool_call","tool":"mcp__vra__read_run_file"}}',
     '{"type":"item.started","item":{"id":"c1","type":"mcp_tool_call","server":"vra","tool":"read_run_file"}}',
+    '{"type":"item.completed","item":{"id":"f1","type":"function_call_output","name":"mcp__vra__read_run_file"}}',
     '{"type":"item.completed","item":{"id":"m1","type":"agent_message","text":"过程"}}',
     '{"type":"item.completed","item":{"id":"r1","type":"reasoning","text":"想"}}',
     '{"type":"item.completed","item":{"id":"m2","type":"agent_message","text":"最终回答"}}',
@@ -289,12 +323,24 @@ test("Codex 事件白名单：只放行回答、推理、指定服务的白名�
     { id: "x", type: "collab_tool_call", tool: "spawn_agent" },
     { id: "x", type: "mcp_tool_call", server: "other", tool: "read_run_file" },
     { id: "x", type: "mcp_tool_call", server: "vra", tool: "write_stage" },
+    { id: "x", type: "tool_call", tool: "functions.exec" },
+    { id: "x", type: "tool_call", tool: "read_run_file" },
+    { id: "x", type: "tool_call", tool: "mcp__other__read_run_file" },
+    { id: "x", type: "tool_call", tool: "mcp__vra__write_stage" },
+    { id: "x", type: "function_call_output", name: "mcp__other__read_run_file" },
+    { id: "x", type: "hook_prompt" },
+    { id: "x", type: "sub_agent_activity", kind: "interacted" },
   ]) {
     const stream = new CodexEventStream(mcp);
     assert.ok(stream.push(JSON.stringify({ type: "item.started", item })), JSON.stringify(item));
   }
   assert.ok(new CodexEventStream().push('{"type":"item.started","item":{"id":"c","type":"mcp_tool_call","server":"vra","tool":"read_run_file"}}'),
     "没有挂受控 MCP 的普通对话出现任何工具调用都算越界");
+  const diagnostic = new CodexEventStream();
+  diagnostic.push(JSON.stringify({type:"item.started",item:{type:"tool_call",tool:"exec",arguments:{private:"SYNTHETIC-PRIVATE"}}}));
+  assert.deepEqual(diagnostic.policyDetail(),{event:"tool_call",reason:"tool",tool:"exec"});
+  diagnostic.push(JSON.stringify({type:"item.started",item:{type:"unknown-private-event",tool:"secret-tool"}}));
+  assert.deepEqual(diagnostic.policyDetail(),{event:"unknown",reason:"event",tool:"other"});
 
   const capped = new CodexEventStream({ ...mcp, maxTurns: 1 });
   let violation: string | null = null;
@@ -358,6 +404,10 @@ test("Codex 越出白名单（尝试执行命令、调用未授权工具）立�
       (e: unknown) => e instanceof LocalAgentError && e.code === "agent_policy_violation");
     const allowed = await runLocalAgent("codex", { systemPrompt: "S", userPrompt: "U", env: { ...env, FAKE_CODEX_TOOL: "vra:read_run_file" }, controlledMcp: mcp });
     assert.match(allowed, /"input":"U"/);
+    const orchestrated=await runLocalAgent('codex',{systemPrompt:'S',userPrompt:'U',env:{...env,FAKE_CODEX_ORCHESTRATION:'1',FAKE_CODEX_TOOL:'vra:read_run_file'},controlledMcp:mcp});
+    assert.match(orchestrated,/"input":"U"/);
+    await assert.rejects(runLocalAgent('codex',{systemPrompt:'S',userPrompt:'U',env:{...env,FAKE_CODEX_ORCHESTRATION:'1'}}),
+      (e:unknown)=>e instanceof LocalAgentError&&e.code==='agent_policy_violation');
   } finally { fs.rmSync(f.dir, { recursive: true, force: true }); }
 });
 

@@ -1,5 +1,6 @@
 import { chatSend } from "./chat.ts";
 import { MAX_WITH_PAGE } from "./page_context.ts";
+import { PUBLIC_AI_POLICY } from "./public_ai_policy.ts";
 
 const LIGHT_PROMPT = `本轮不调用工具，直接简洁地回答用户问题，不展开多步研究。
 不主动列举后台配置或能力限制。仅在问题需要最新数据时说明本轮没有联网查证。
@@ -17,6 +18,6 @@ export function lightChatTurn(
   return complete({
     // 带页面数据的消息与 Agent 路径同一个上限(长度在服务层先查过)
     ...opts, tools: undefined, persistent: false, timeoutMs: 120_000, maxMessage: MAX_WITH_PAGE,
-    preambleText: "", developerInstructions: LIGHT_PROMPT,
+    preambleText: "", developerInstructions: LIGHT_PROMPT + "\n\n" + PUBLIC_AI_POLICY,
   }, req);
 }

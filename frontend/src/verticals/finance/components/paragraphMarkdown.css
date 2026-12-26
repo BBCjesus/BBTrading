@@ -1,0 +1,19 @@
+/* Adapted from BBLife blackboard styles; LICENSE-BBLIFE.txt. Scoped to this editor. */
+.blackboard-markdown .md-block { min-height: 1.6em; margin: 6px 0; outline: none; cursor: text; }
+.blackboard-markdown .md-block > :first-child { margin-top: 0; }
+.blackboard-markdown .md-block > :last-child { margin-bottom: 0; }
+.blackboard-markdown .md-source-wrap { display: grid; min-width: 0; line-height: inherit; }
+.blackboard-markdown .md-source-mirror,
+.blackboard-markdown .md-source-area { grid-area: 1/1; box-sizing: border-box; width: 100%; min-width: 0; padding: 0; margin: 0; border: 0; border-radius: 0; font: inherit; line-height: inherit; letter-spacing: inherit; white-space: pre-wrap; overflow-wrap: anywhere; word-break: normal; tab-size: 4; }
+.blackboard-markdown .md-source-mirror { pointer-events: none; }
+.blackboard-markdown textarea.md-source-area { display: block; height: 100%; min-height: 1.6em; resize: none; overflow: hidden; background: transparent !important; color: transparent !important; -webkit-text-fill-color: transparent; caret-color: hsl(var(--foreground)); outline: none; box-shadow: none; }
+.blackboard-markdown ::selection { background: Highlight; color: HighlightText; }
+.blackboard-markdown .md-source-area::selection { background: Highlight; color: HighlightText; -webkit-text-fill-color: HighlightText; }
+.blackboard-markdown .md-source-marker { color: hsl(var(--muted-foreground)); opacity: .7; }
+.blackboard-markdown .md-block.is-editing[data-heading="1"] { font-size: 20px; font-weight: 700; line-height: 1.4; }
+.blackboard-markdown .md-block.is-editing[data-heading="2"] { font-size: 18px; font-weight: 700; line-height: 1.4; }
+.blackboard-markdown .md-block.is-editing[data-heading="3"] { font-size: 16px; font-weight: 700; line-height: 1.4; }
+.blackboard-markdown .md-block.is-editing[data-heading="4"],
+.blackboard-markdown .md-block.is-editing[data-heading="5"],
+.blackboard-markdown .md-block.is-editing[data-heading="6"] { font-weight: 700; }
+.blackboard-markdown pre { white-space: pre-wrap; overflow-wrap: anywhere; overflow: visible; }

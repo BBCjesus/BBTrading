@@ -8,7 +8,7 @@
   if (!['bblife', 'bbtrading'].includes(app) || !endpoint) return;
   const limit = 64 * 1024 * 1024;
   const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-  let panel, status, busy = false, timer, profile, tabId;
+  let panel, status, busy = false, timer, profile, tabId, restoring = false;
   function allowed(key, session = false) {
     if (app === 'bblife') {
       if (session) return key === `bb-life.notes-draft.${account}`;
@@ -17,7 +17,7 @@
         ['.pending', '.browser-backup', '.conflict-backup'].some(s => key === `bb-smoking.v1.user.${account}${s}`) ||
         /^(bblife:blackboard-size:v[12]|bblife:review-height:.*|xiaobei-history)$/.test(key);
     }
-    return !session && /^(vr-ai-threads|vr-ai-chat:.+|vr-ai-epoch:.+|vr-ai-console-h|bb-news-ai-search-tabs:v1|bb-news-ai-search-active|vr\.portfolio\.cost_method|vr-holdings-order|vr-privacy|vr\.portfolio\.xray\.thresholds|bb-global-market-config:v1|vr-radar-title-translations-v1)$/.test(key);
+    return !session && /^(bb-investment-workspace:reflection-discipline:v1|vr-ai-threads|vr-ai-chat:.+|vr-ai-epoch:.+|vr-ai-console-h|bb-news-ai-search-tabs:v1|bb-news-ai-search-active|vr\.portfolio\.cost_method|vr-holdings-order|vr-privacy|vr\.portfolio\.xray\.thresholds|bb-global-market-config:v1|bb-news-saved-v1|bb-market-enhancement:v1|bb-watch-color-mode|bb-chart-ma|bb-investment-workspace:active-decision|vr-theme|vra-theme|bb-market-collapsed-(?:A股|亚太|美股|商品宏观|币安合约|A股\/港股|海外)|vr-radar-title-translations-v1)$/.test(key);
   }
   function message(text) { if (status) status.textContent = text; }
   function identity(storage, key) {
@@ -51,7 +51,7 @@
     profile ||= identity(localStorage, 'legion-backup.profile.v1');
     tabId ||= identity(sessionStorage, 'legion-backup.tab.v1');
     return {
-      format: 'legion-browser-backup', version: 1, app, account,
+      format: 'legion-browser-backup', version: 1, app, account, preferencesVersion: 1,
       profile, tab: tabId, origin: location.origin, capturedAt: new Date().toISOString(),
       localStorage: readStorage(localStorage, false),
       sessionStorage: readStorage(sessionStorage, true), indexedDB: await decisions(),
@@ -70,11 +70,11 @@
     return result;
   }
   async function flush() {
-    if (busy) return;
+    if (busy || restoring) return;
     busy = true;
     try {
       await send(await capture());
-      message(`浏览器数据已导出到本机：${new Date().toLocaleString()}。尚不代表已备份到小米。`);
+      message(`浏览器数据已导出到本机：${new Date().toLocaleString()}。完整应用备份请前往设置中的“数据备份与恢复”。`);
     } catch (_) {
       message('浏览器数据导出失败。请检查登录和应用后台；本次不能算作成功备份。');
     } finally { busy = false; }
@@ -125,12 +125,12 @@
       };
     });
   }
-  function replaceStorage(storage, entries, session) {
-    for (const key of Object.keys(storage)) if (allowed(key, session)) storage.removeItem(key);
+  function replaceStorage(storage, entries, session, preserveLegacy = false, preserveNewPreferences = false) {
+    for (const key of Object.keys(storage)) if (allowed(key, session) && !(preserveNewPreferences && /^(?:bb-news-saved-v1|bb-market-enhancement:v1|bb-watch-color-mode|bb-chart-ma|bb-investment-workspace:active-decision|vr-theme|vra-theme|bb-market-collapsed-)/.test(key) && !Object.hasOwn(entries, key)) && !(preserveLegacy && key === 'bb-investment-workspace:reflection-discipline:v1' && !Object.hasOwn(entries, key))) storage.removeItem(key);
     for (const [key, value] of Object.entries(entries)) storage.setItem(key, value);
   }
   async function importFile(file) {
-    if (busy) throw new Error('正在导出，请稍后再试');
+    if (busy || restoring) throw new Error('正在备份或恢复，请稍后再试');
     if (file.size > limit) throw new Error('备份文件超过 64 MiB');
     const parsed = JSON.parse(await file.text());
     const snapshot = parsed.snapshot ?? parsed;
@@ -142,7 +142,7 @@
       await send(previous, 'pre-restore');
       // Storage quota errors must happen before the IndexedDB transaction.
       try {
-        replaceStorage(localStorage, snapshot.localStorage, false);
+        replaceStorage(localStorage, snapshot.localStorage, false, true, snapshot.preferencesVersion !== 1);
         replaceStorage(sessionStorage, snapshot.sessionStorage, true);
         await restoreDecisions(snapshot.indexedDB);
       } catch (error) {
@@ -172,6 +172,23 @@
     }
     panel.showModal(); flush();
   }
+  if (app === 'bbtrading') window.bbTradingBackup = {
+    capture, validate,
+    pause: value => { restoring = Boolean(value); if (restoring) clearTimeout(timer); },
+    restore: async snapshot => {
+      validate(snapshot);
+      const previous = await capture();
+      try {
+        replaceStorage(localStorage, snapshot.localStorage, false, true, snapshot.preferencesVersion !== 1);
+        replaceStorage(sessionStorage, snapshot.sessionStorage, true);
+        await restoreDecisions(snapshot.indexedDB);
+      } catch (error) {
+        replaceStorage(localStorage, previous.localStorage, false);
+        replaceStorage(sessionStorage, previous.sessionStorage, true);
+        throw error;
+      }
+    },
+  };
   document.addEventListener('click', event => { if (event.target.closest('[data-browser-backup-open]')) openPanel(); });
   window.addEventListener('legion-browser-backup-open', openPanel);
   document.addEventListener('input', queue, true);

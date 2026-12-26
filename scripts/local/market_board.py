@@ -1,12 +1,18 @@
 import json,sys,time,concurrent.futures,requests,re,math
 from datetime import datetime
 from zoneinfo import ZoneInfo
+from pathlib import Path
+from urllib.parse import urlsplit
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from domestic_market import domestic_quote, global_chart, eastmoney_history, bse50_history
 SPECS=[
-('sh000001','上证指数','A股','000001.SS'),('sz399001','深证成指','A股','399001.SZ'),('sz399006','创业板指','A股','399006.SZ'),('sz399673','创业板50','A股','399673.SZ'),('sh000688','科创50','A股','000688.SS'),('sh000680','科创综指','A股','000680.SS'),('sh000300','沪深300','A股','000300.SS'),
+('sh000001','上证指数','A股','000001.SS'),('sz399001','深证成指','A股','399001.SZ'),('sz399006','创业板指','A股','399006.SZ'),('sz399673','创业板50','A股','399673.SZ'),('sh000688','科创50','A股','000688.SS'),('sh000680','科创综指','A股','000680.SS'),('bj899050','北证50','A股',''),('sh000300','沪深300','A股','000300.SS'),
 ('hkHSI','恒生指数','港股','^HSI'),('hkHSTECH','恒生科技','港股','HSTECH.HK'),('usIXIC','纳斯达克综合','美股','^IXIC'),('NDX','纳斯达克100','美股','^NDX'),('SPX','标普500','美股','^GSPC'),('usDJI','道琼斯','美股','^DJI'),('N225','日经225','海外','^N225'),('KS200','韩国KOSPI200','海外','^KS200'),('GC','COMEX黄金期货','商品宏观','GC=F'),('SI','COMEX白银期货','商品宏观','SI=F'),('BZ','布伦特原油期货','商品宏观','BZ=F'),('DXY','美元指数','商品宏观','DX-Y.NYB'),('TNX','美债10年期收益率','商品宏观','^TNX'),('QQQUSDT','QQQUSDT','币安合约',''),('SQQQUSDT','SQQQUSDT','币安合约',''),('XAGUSDT','XAGUSDT','币安合约','')]
 def resolve_spec(key):
  known=next((s for s in SPECS if s[0]==key),None)
  if known:return known
+ if re.fullmatch(r'us[A-Z][A-Z0-9]{0,9}(?:[.-][A-Z0-9]{1,4})?',key):
+  code=key[2:];return (key,code,'美股',code.replace('.','-'))
  if re.fullmatch(r'binance:[A-Z0-9]{2,20}USDT',key):
   code=key.split(':')[1];return (code,code,'币安合约','')
  if re.fullmatch(r'\d{6}',key):
@@ -18,11 +24,20 @@ def resolve_spec(key):
  raise ValueError('invalid symbol')
 
 HEAD={'User-Agent':'Mozilla/5.0'}
+DIRECT_MARKET_HOSTS = frozenset(('qt.gtimg.cn', 'web.ifzq.gtimg.cn', 'searchapi.eastmoney.com', 'push2.eastmoney.com', 'push2his.eastmoney.com', 'datacenter-web.eastmoney.com', 'hq.sinajs.cn', 'finance.sina.com.cn', 'gi.finance.sina.com.cn', 'stock2.finance.sina.com.cn', 'money.finance.sina.com.cn', 'stock.naver.com', 'api.stock.naver.com'))
 
 def contract_catalog(raw):
  return [{'symbol':s['symbol'],'base':s.get('baseAsset',''),'name':s['symbol']} for s in raw['symbols'] if re.fullmatch(r'[A-Z0-9]{2,20}USDT',s['symbol']) and s.get('quoteAsset')=='USDT' and s.get('contractType') in ('PERPETUAL','TRADIFI_PERPETUAL') and s.get('status')=='TRADING']
 def get(url):
- r=requests.get(url,headers=HEAD,timeout=12);r.raise_for_status();return r
+ headers={**HEAD, **({'Referer':'https://finance.sina.com.cn/'} if 'sina' in url else {})}
+ if urlsplit(url).hostname in DIRECT_MARKET_HOSTS:
+  # 只对国内行情源直连，不修改进程环境、增强备源或 GPT 的代理行为。
+  with requests.Session() as session:
+   session.trust_env=False
+   r=session.get(url,headers=headers,timeout=(2,3))
+ else:
+  r=requests.get(url,headers=headers,timeout=(2,3))
+ r.raise_for_status();return r
 
 def dd373_coin_trend():
  # 首页七日走势图使用的安徽2区和游戏币标识。
@@ -90,6 +105,7 @@ def ks200_chart(period):
  naver_period={'day':'dayCandle','week':'weekCandle','month':'monthCandle'}.get(period)
  if naver_period:
   data=get('https://api.stock.naver.com/chart/domestic/index/KPI200?periodType='+naver_period).json()
+  if data.get('code')!='KPI200' or data.get('infoType')!='index' or data.get('periodType')!=naver_period:raise ValueError('Not matching KOSPI 200 history')
   bars=[]
   for item in data.get('priceInfos',[]):
    try:
@@ -142,30 +158,42 @@ def _chart(spec,period,quote_only=False):
   interval={'day':'1d','week':'1w','month':'1M','intraday':'5m','five':'5m','m15':'15m','h1':'1h','h4':'4h'}[period]
   raw=get('https://fapi.binance.com/fapi/v1/klines?symbol='+key+'&interval='+interval+'&limit='+str(limit)).json()
   return {'bars':[[int(x[0])/1000,*map(float,[x[1],x[4],x[3],x[2],x[5]])] for x in raw],'source':'币安 USDⓈ-M','period':period}
+ if key in ('usIXIC','usDJI','SPX','NDX','N225','DXY','GC','SI','BZ','TNX'):
+  return global_chart(spec,period,get)
  if period=='h4':return {'bars':[],'period':period,'error':'当前参考行情源暂不支持原生4小时K线，请使用1小时或日K；币安合约支持4小时。'}
  if key == 'KS200':
+  if period not in ('day','week','month'):return {'bars':[],'error':'KOSPI200 当前仅核验日/周/月历史，暂不提供未经核对的分钟走势。'}
   try:
    result=ks200_chart(period)
    if len(result['bars'])>1:return result
   except Exception:pass
- if key.startswith(('sh','sz')) or key=='hkHSTECH':
+ if group in ('A股','港股'):
   if period in ('day','week','month'):
    try:
     j=get('https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param='+key+','+period+',,,300,qfq').json()['data'][key]
-    raw=j.get(period) or j.get('qfq'+period) or []
+    raw=j.get('qfq'+period) or j.get(period) or []
     bars=[[datetime.strptime(x[0],'%Y-%m-%d').replace(tzinfo=ZoneInfo('Asia/Shanghai')).timestamp(),float(x[1]),float(x[2]),float(x[4]),float(x[3]),float(x[5])] for x in raw][-300:]
     if len(bars)>1:return {'bars':bars,'source':'腾讯财经','period':period}
    except Exception:pass
   try:
    secid='124.HSTECH' if key=='hkHSTECH' else ('1.' if key.startswith('sh') else '0.')+key[2:]
    klt={'day':'101','week':'102','month':'103','intraday':'5','five':'5','m15':'15','h1':'60'}[period]
-   url='https://push2his.eastmoney.com/api/qt/stock/kline/get?'+requests.compat.urlencode({'secid':secid,'klt':klt,'fqt':0,'beg':'0','end':'20500101','lmt':limit,'fields1':'f1,f2,f3,f4,f5,f6','fields2':'f51,f52,f53,f54,f55,f56,f57,f58,f59,f60,f61'})
+   url='https://push2his.eastmoney.com/api/qt/stock/kline/get?'+requests.compat.urlencode({'secid':secid,'klt':klt,'fqt':(0 if key.startswith(('sh000','sz399')) or key=='bj899050' or key in ('hkHSI','hkHSTECH') else 1),'beg':'0','end':'20500101','lmt':limit,'fields1':'f1,f2,f3,f4,f5,f6','fields2':'f51,f52,f53,f54,f55,f56,f57,f58,f59,f60,f61'})
    raw=(get(url).json().get('data') or {}).get('klines',[])[-limit:]
    bars=[]
    for line in raw:
     x=line.split(',');t=datetime.fromisoformat(x[0]).replace(tzinfo=ZoneInfo('Asia/Shanghai')).timestamp()
     bars.append([t,float(x[1]),float(x[2]),float(x[4]),float(x[3]),float(x[5])])
    if len(bars)>1:return {'bars':bars,'source':'东方财富（历史/分钟备源）','period':period}
+  except Exception:pass
+ if key=='bj899050' and period in ('day','week','month'):
+  try:return bse50_history(period,get)
+  except (requests.RequestException,ValueError,TypeError,KeyError):pass
+ if group in ('A股','港股'):
+  return {'bars':[],'error':'国内历史来源暂不可用；未请求海外备源。'}
+ if group=='美股':
+  try:
+   return eastmoney_history(spec,period,get)
   except Exception:pass
  interval,rng={'day':('1d','1y'),'week':('1wk','5y'),'month':('1mo','10y'),'intraday':('5m','1d'),'five':('5m','5d'),'m15':('15m','1mo'),'h1':('60m','1mo')}[period]
  if quote_only:rng='5d'
@@ -194,7 +222,7 @@ def chart(spec,period,quote_only=False):
   result=_chart(spec,period,quote_only)
   if period=='intraday':result['interval_minutes']=5
  if period in ('intraday','five'):
-  timezone=(result.get('meta') or {}).get('exchangeTimezoneName') or ('Asia/Seoul' if key=='KS200' else 'Asia/Tokyo' if key=='N225' else 'America/New_York' if group=='美股' else 'Asia/Shanghai')
+  timezone=result.get('session_timezone') or (result.get('meta') or {}).get('exchangeTimezoneName') or ('Asia/Seoul' if key=='KS200' else 'Asia/Tokyo' if key=='N225' else 'America/New_York' if group=='美股' else 'Asia/Shanghai')
   bars=result.get('bars',[])
   zone=ZoneInfo(timezone)
   dates=[datetime.fromtimestamp(b[0],zone).date().isoformat() for b in bars]
@@ -229,21 +257,8 @@ def quote(spec):
   if group=='币安合约':
    j=get('https://fapi.binance.com/fapi/v1/ticker/24hr?symbol='+key).json();p=get('https://fapi.binance.com/fapi/v1/premiumIndex?symbol='+key).json()
    row.update(price=float(j['lastPrice']),change=float(j['priceChange']),change_pct=float(j['priceChangePercent']),quote_time=int(j['closeTime'])/1000,source='币安 USDⓈ-M',mark_price=float(p['markPrice']),funding_rate=float(p['lastFundingRate'])*100,next_funding=int(p['nextFundingTime'])/1000,note='24小时涨跌幅')
-  elif key=='KS200':
-   j=ks200_chart('day');bars=j['bars']
-   if len(bars)<2:raise ValueError('insufficient history')
-   price,prev=bars[-1][2],bars[-2][2]
-   row.update(price=price,change=price-prev,change_pct=(price/prev-1)*100,quote_time=bars[-1][0],source=j['source'],note='最近日K数据；可能存在延迟，所示时间为交易日期')
-  elif key.startswith(('sh','sz','hk','us')):
-   text=get('https://qt.gtimg.cn/q='+key);text.encoding='gbk';a=text.text.split('"')[1].split('~')
-   if len(a)<33:raise ValueError('missing quote')
-   row.update(name=a[1] or name,price=float(a[3]),change=float(a[31]),change_pct=float(a[32]),quote_time=a[30],source='腾讯财经',note='行情快照，可能延迟')
   else:
-   j=chart(spec,'day',quote_only=True);m=j['meta'];price=m.get('regularMarketPrice');prev=m.get('chartPreviousClose') or m.get('previousClose')
-   # chartPreviousClose for a one-year chart is not yesterday: use previous completed bar.
-   bars=j['bars'];prev=bars[-2][2] if len(bars)>1 else None
-   row.update(price=price,change=price-prev if price is not None and prev else None,change_pct=(price/prev-1)*100 if price is not None and prev else None,quote_time=m.get('regularMarketTime'),source=j['source'],note='期货报价为数据商当前连续序列；非现货' if key in ['GC','SI','BZ'] else '数据商报价，可能延迟')
-  if row['price'] is None or row['price']<=0:raise ValueError('invalid price')
+   row.update(domestic_quote(spec,get))
  except Exception:
   row.update(price=None,change=None,change_pct=None,note='行情暂不可用，请稍后刷新；未以其他品种替代')
  return row

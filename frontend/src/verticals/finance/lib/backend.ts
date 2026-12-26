@@ -55,7 +55,7 @@ const SAFE_AGENT_MESSAGE_CODES = new Set([
   "probe_bad_output", "bad_probe_request",
   "chat_engine_unsupported", "chat_engine_missing", "chat_capacity", "chat_busy", "chat_cancelled", "timeout",
   "agent_quota", "agent_not_installed", "agent_busy", "agent_timeout", "agent_output_too_large",
-  "agent_bad_output", "agent_failed", "agent_empty_output", "agent_cancelled", "agent_start_failed",
+  "agent_bad_output", "agent_failed", "agent_empty_output", "agent_cancelled", "agent_start_failed", "agent_policy_violation",
   "tool_context_too_large", "bad_agent_output", "guided_output_blocked", "bad_tool_args", "bad_tool",
   "bad_agent_state", "not_found", "tool_failed", "debate_source_changed", "debate_exists", "debate_busy",
   "invalid_task_request", "invalid_task", "invalid_material_resolution", "material_resolution_failed",
@@ -268,6 +268,8 @@ async function ensureSelectedLocalAgentReady(llm: unknown, signal?: AbortSignal)
 }
 
 export type NewspaperModelSelection = { provider: string; model?: string; baseURL?: string };
+export type NewspaperGeneration = { id: string; edition: "hourly" | "daily" | "weekly"; state: "collecting" | "generating" | "completed" | "failed"; startedAt: number; issueId?: string; message: string };
+export type NewspaperPlanInfo = { plan: { enabled: boolean; hours: number; anchor: string }; perDay: number; nextTime: string; lastAttempt: string | null; previews: Record<"hourly" | "daily" | "weekly", { edition: "hourly" | "daily" | "weekly"; startTime: string; endTime: string }> };
 export type NewspaperModelSettings = {
   selection: NewspaperModelSelection | null;
   options: { id: string; label: string; model: string | null; envKey: string | null }[];
@@ -279,6 +281,9 @@ export const backend = {
   accounts: (signal?: AbortSignal) => call<AccountsState>("/accounts", { signal }),
   saveAccount: (change: AccountChange) => call<AccountsState>("/accounts", { method: "POST", body: JSON.stringify(change) }),
   newspaperModel: (signal?: AbortSignal) => call<NewspaperModelSettings>("/newspaper/model", { signal }),
+  generateNewspaper: (edition: "hourly" | "daily" | "weekly", range?: { start: string; end: string }) => call<{ started: boolean; existing: boolean; task: NewspaperGeneration }>("/newspaper/generate", { method: "POST", body: JSON.stringify({ edition, ...range }) }),
+  newspaperPlan: () => call<NewspaperPlanInfo>("/newspaper/plan"),
+  saveNewspaperPlan: (plan: NewspaperPlanInfo["plan"]) => call<NewspaperPlanInfo>("/newspaper/plan", { method: "POST", body: JSON.stringify(plan) }),
   saveNewspaperModel: (selection: NewspaperModelSelection) => call<NewspaperModelSettings>("/newspaper/model", {
     method: "POST", body: JSON.stringify(selection),
   }),
@@ -295,6 +300,7 @@ export const backend = {
     method: "POST", body: JSON.stringify(version === undefined ? { action } : { action, version }),
   }),
   localAgents: () => call<LocalAgentStatus[]>("/local-agents"),
+  codexModels: () => call<{ models: { id: string; name: string; isDefault: boolean }[]; queriedAt: string }>("/local-agents/codex/models"),
   /** WorkBuddy 装在自动检测找不到的位置时手动指定(#50);null = 恢复自动检测。返回重新检测后的状态 */
   setCodeBuddyPath: (path: string | null) => call<LocalAgentStatus>("/local-agents/codebuddy/path", {
     method: "POST", body: JSON.stringify({ path }),

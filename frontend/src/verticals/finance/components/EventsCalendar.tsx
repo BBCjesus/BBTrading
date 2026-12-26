@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { beijingDay, newsTime, type NewsItem } from "@/lib/newsHub";
-import { newsJson } from "@/components/NewsHub";
+import { useNews, NewsState } from "@/components/NewsHub";
 import { calendarEntries, type CalendarEntry } from "@/data/calendarEntries";
 
 const dayMs = 86_400_000;
@@ -46,21 +46,13 @@ export function EventsCalendar() {
   const today = beijingDay();
   const [week, setWeek] = useState(0);
   const [query, setQuery] = useState("");
-  const [archive, setArchive] = useState<CalendarArchive>({ items: [], lastSynced: 0 });
-  const [syncError, setSyncError] = useState(false);
-  useEffect(() => {
-    const controller = new AbortController();
-    const refresh = () => void newsJson<CalendarArchive>("/api/news-hub/archive?mode=calendar", controller.signal)
-      .then(value => { if (!controller.signal.aborted) { setArchive(value); setSyncError(false); } })
-      .catch(() => { if (!controller.signal.aborted) setSyncError(true); });
-    refresh();
-    const timer = setInterval(refresh, 60_000);
-    return () => { controller.abort(); clearInterval(timer); };
-  }, []);
+  const [refresh, setRefresh] = useState(0);
   const todayUtc = Date.parse(today + "T00:00:00Z");
   const weekday = weekdayIndex(today);
   const start = todayUtc + (week * 7 - weekday) * dayMs;
   const days = weekdays.map((_, index) => dateKey(start + index * dayMs));
+  const live = useNews({mode:"calendar",date:days[0]!},refresh);
+  const archive: CalendarArchive = {items:live.data?.items ?? [],lastSynced:(live.data?.fetched_at ?? 0)*1000};
   const term = query.trim().toLowerCase();
   const entriesByEvent = new Map<string, CalendarEntry>();
   for (const entry of [...calendarEntries, ...syncedEntries(archive)]) {
@@ -77,8 +69,9 @@ export function EventsCalendar() {
     <header className="flex flex-wrap items-center gap-3 border-b border-border px-4 py-3">
       <h2 className="font-semibold">重要财经日历</h2>
       <span className="text-xs text-muted-foreground">北京时间 · 精选日程</span>
-      <span className="text-xs text-muted-foreground">{syncError ? "暂时无法读取日历档案"
-        : archive.lastSynced ? "上次同步 " + newsTime(new Date(archive.lastSynced).toISOString()) : "等待首次后台同步"}</span>
+      <span className="text-xs text-muted-foreground">{live.error ? "日历更新失败，已有数据保留"
+        : archive.lastSynced ? "上次同步 " + newsTime(new Date(archive.lastSynced).toISOString()) : live.loading ? "正在获取日历…" : "尚未取得日历"}</span>
+      <button type="button" className="rounded border border-border px-2 py-1 text-xs" onClick={() => setRefresh(value => value + 1)}>刷新日历</button>
       {!term && <div className="flex flex-wrap items-center gap-2 text-sm">
         <button type="button" className="rounded border border-border px-2 py-1" onClick={() => setWeek(value => value - 1)}>上周</button>
         <span className="font-mono" aria-live="polite">{shortDate(days[0]!)}–{shortDate(days[6]!)}</span>
@@ -89,6 +82,7 @@ export function EventsCalendar() {
         className="min-w-0 rounded border border-border bg-background px-3 py-1.5 text-sm sm:ml-auto"
         value={query} onChange={event => setQuery(event.target.value)} />
     </header>
+    <NewsState data={live.data} error={live.error} loading={live.loading} />
     <table className="w-full table-fixed text-left">
       <thead className="bg-muted/20 text-xs">
         <tr>

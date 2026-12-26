@@ -1,3 +1,5 @@
+import { useMarketEnhancement } from "@/hooks/useMarketEnhancement";
+import { isEnhancedSymbol } from "@/lib/marketAccess";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { request, type Item } from "@/components/MarketBoard";
 import { PanelBottom } from "@/components/PanelBottom";
@@ -10,7 +12,7 @@ const button = input + " whitespace-nowrap hover:border-primary";
 const rowButton = button + " !px-1.5 !text-xs";
 const rationaleInput = input + " block w-full resize-y text-center [field-sizing:content]";
 const fmt = (value: number) => value.toLocaleString("zh-CN", { maximumFractionDigits: 10 });
-const tone = (value: number) => value > 0 ? "text-success" : value < 0 ? "text-danger" : "text-muted-foreground";
+const tone = (value: number) => value > 0 ? "text-danger" : value < 0 ? "text-success" : "text-muted-foreground";
 const cell = "border border-border px-2 py-1 text-center align-middle";
 type Draft = Omit<PositionTrade, "price" | "quantity"> & { price: string; quantity: string };
 
@@ -112,6 +114,8 @@ function LedgerTable({ labels, defaults, saved, onResize, headerHeight, onHeader
 }
 
 export function PositionPlans({ decision, update }: { decision: Decision; update: (change: (decision: Decision) => Decision) => void }) {
+  const enhanced = useMarketEnhancement();
+  const quoteEnabled = enhanced || !isEnhancedSymbol(decision.positionMarket?.symbol ?? "");
   const frozen = decision.completedAt !== undefined;
   const trades = decision.positionTrades ?? [];
   const market = decision.positionMarket;
@@ -132,7 +136,7 @@ export function PositionPlans({ decision, update }: { decision: Decision; update
   const open = ledger.positions.filter(position => position.quantity > 0);
   const frozenQuote = decision.marketSnapshot?.positionQuote;
   const price = frozen ? symbol && frozenQuote?.symbol === symbol ? frozenQuote.price : undefined
-    : symbol && quote?.symbol === symbol ? quote.price : undefined;
+    : quoteEnabled && symbol && quote?.symbol === symbol ? quote.price : undefined;
   const change = price === undefined ? null : frozen ? frozenQuote?.change ?? null : quote?.change ?? null;
   const floating = price === undefined && open.length ? undefined : open.reduce((sum, position) =>
     sum + ((price ?? 0) - position.average) * position.quantity * (position.side === "long" ? 1 : -1), 0);
@@ -166,7 +170,7 @@ export function PositionPlans({ decision, update }: { decision: Decision; update
   const displaySummaryWidths = savedSummaryWidths?.length === 4 ? [summaryWidths[0]!, ...savedSummaryWidths] : savedSummaryWidths;
 
   useEffect(() => {
-    if (!symbol || frozen) return;
+    if (!symbol || frozen || !quoteEnabled) return;
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout>;
     async function load() {
@@ -184,7 +188,7 @@ export function PositionPlans({ decision, update }: { decision: Decision; update
     }
     void load();
     return () => { controller.abort(); clearTimeout(timer); };
-  }, [symbol, frozen]);
+  }, [symbol, frozen, quoteEnabled]);
 
   function edit(change: Partial<Draft>) {
     setDraft(current => current && { ...current, ...change });
@@ -305,8 +309,9 @@ export function PositionPlans({ decision, update }: { decision: Decision; update
         }}>新增操作</button>}
       </div>
       <div className="min-h-0 flex-1 space-y-3 overflow-auto p-3">
+        {!quoteEnabled && !frozen && <p role="status" className="text-xs text-muted-foreground">增强行情已关闭，自动报价暂停；已有交易记录和已实现盈亏计算保留。</p>}
         {picker && !frozen && !(market && trades.length) && <div className="space-y-2 rounded border border-border p-2">
-          <div className="flex flex-wrap gap-2">{decision.markets?.map(item => <button key={item.symbol} type="button" className={button}
+          <div className="flex flex-wrap gap-2">{decision.markets?.filter(item=>enhanced||!isEnhancedSymbol(item.symbol)).map(item => <button key={item.symbol} type="button" className={button}
             onClick={() => { if (item.symbol !== symbol) setQuote(undefined); update(current => ({ ...current, positionMarket: { symbol: item.symbol, name: item.name } })); setPicker(false); }}>{item.name} · {item.symbol.replace("binance:", "")}</button>)}</div>
           <WatchSymbolSearch label="搜索持仓行情" value={query} picked={null} onChange={setQuery} onPick={item => {
             if (item.symbol !== symbol) setQuote(undefined);

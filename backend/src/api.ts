@@ -10,13 +10,15 @@
  */
 import fs from "node:fs";
 import { validateBrowserBackup, writeBrowserBackup } from "./browser_backup.ts";
+import { BackupError, backupStatus, exportApplicationBackup, inspectBackup, prepareRestore, prepareUndo, commitRestore, rollbackRestore, restoreStatus, recoveryBackup, restoreLocked } from "./application_backup.ts";
+import { queryCodexModels, LocalAgentError } from "./local_agent_runtime.ts";
 import { readWatchBoard, writeWatchBoard } from "./finance/watch_board.ts";
-import { readAccounts, updateAccounts } from "./finance/personal_accounts.ts";
 import { instanceFeatures } from "./instance_features.ts";
 import { boardData } from "./finance/market_board.ts";
 import {NEWS_RECEIVING_PAUSED,newsData,newsWatch} from "./finance/news_hub.ts";
 import { readNewsArchive, startNewsArchive } from "./finance/news_archive.ts";
-import { readNewspaper, readNewspaperBriefs, readNewspaperModel, saveNewspaperModel, startNewspaper } from "./finance/newspaper.ts";
+import { readNewspaper, readNewspaperBriefs, readNewspaperModel, saveNewspaperModel, generateNewspaper, newspaperBusy, NewspaperError } from "./finance/newspaper.ts";
+import { readNewspaperPlan, saveNewspaperPlan, startNewspaperPlan, PublicationPlanError } from "./finance/newspaper_plan.ts";
 import {cachedJin10,jin10Kind,refreshJin10} from "./finance/jin10.ts";
 import { productVersion } from "./version.ts";
 import http from "node:http";
@@ -183,7 +185,7 @@ async function withRequestAbort<T>(
 export function createApiServer(ctx: ServiceContext, opts: { token: string; cookieLogin?: boolean; features?: ReturnType<typeof instanceFeatures> }): http.Server {
   if (!opts.token || opts.token.length < 16) throw new Error("API token 必须 ≥ 16 字符(默认随机生成并写入 .local/api.token)");
   const cookieLogin = opts.cookieLogin !== false;  // 非本机绑定(明文 HTTP)时由 main 关闭:cookie 会被网络观察者截获
-  const features = opts.features ?? instanceFeatures();
+  const features = instanceFeatures();
   return http.createServer(async (req, res) => {
     try {
       const url = new URL(req.url ?? "/", "http://localhost");
@@ -199,12 +201,31 @@ export function createApiServer(ctx: ServiceContext, opts: { token: string; cook
       }
       const cookieOk = cookieLogin && req.method === "GET" && COOKIE_GET_ROUTES.some((re) => re.test(url.pathname)) && cookieToken(req) === opts.token;
       if (!bearerOk && !cookieOk) return send(res, 401, { error: "unauthorized" });
+      if(url.pathname.startsWith("/application-backup")){
+        try{
+          if(req.method==="GET"&&url.pathname==="/application-backup/status")return send(res,200,backupStatus(ctx));
+          if(req.method==="GET"&&url.pathname==="/application-backup/restore-status")return send(res,200,restoreStatus(ctx,url.searchParams.get("id")));
+          if(req.method==="GET"&&url.pathname==="/application-backup/recovery")return send(res,200,recoveryBackup(ctx,url.searchParams.get("id")));
+          if(req.method==="POST"){
+            if((url.pathname==="/application-backup/prepare"||url.pathname==="/application-backup/undo-prepare")&&newspaperBusy(ctx))return send(res,409,{error:"正在生成刊物，请等待出刊结束后再导入或撤销导入。"});
+            const body=await readBody(req,256*1024*1024);
+            if(url.pathname==="/application-backup/export")return send(res,200,exportApplicationBackup(ctx,body.browser));
+            if(url.pathname==="/application-backup/inspect")return send(res,200,inspectBackup(body.snapshot).summary);
+            if(url.pathname==="/application-backup/prepare")return send(res,200,prepareRestore(ctx,body.snapshot,body.current));
+            if(url.pathname==="/application-backup/undo-prepare")return send(res,200,prepareUndo(ctx,body.id,body.current));
+            if(url.pathname==="/application-backup/commit")return send(res,200,commitRestore(ctx,body.id));
+            if(url.pathname==="/application-backup/rollback")return send(res,200,rollbackRestore(ctx,body.id));
+          }
+          return send(res,404,{error:"not_found"});
+        }catch(error){return send(res,400,{error:error instanceof BackupError?error.message:"备份操作失败，请检查文件格式、磁盘空间和恢复前副本。"});}
+      }
+      if(req.method!=="GET"&&restoreLocked(ctx))return send(res,409,{error:"正在恢复数据，请等待恢复结束，不要在其他页面修改。"});
       if (req.method === "GET" && url.pathname === "/ui") return send(res, 200, uiIndex(ctx), "text/html; charset=utf-8");
       if (req.method === "GET" && /^\/ui\/runs\/[^/]+$/.test(url.pathname)) { const t = uiRun(ctx, decodeURIComponent(url.pathname.split("/")[3])); return t === null ? send(res, 404, { error: "no such run" }) : send(res, 200, t, "text/html; charset=utf-8"); }
       const parts = url.pathname.split("/").filter(Boolean);
       const q = Object.fromEntries(url.searchParams.entries());
       if (req.method === "GET" && url.pathname === "/features") return send(res, 200, features);
-      if (url.pathname === "/accounts" && !features.personalAccounts) return send(res, 404, { error: "not_found" });
+      if (url.pathname === "/accounts") return send(res, 404, { error: "not_found" });
       if (req.method === "POST" && url.pathname === "/browser-backup") {
         const body = await readBody(req, 64 * 1024 * 1024);
         try {
@@ -214,6 +235,24 @@ export function createApiServer(ctx: ServiceContext, opts: { token: string; cook
         return send(res, 200, writeBrowserBackup(ctx, body));
       }
       if (req.method === "GET" && url.pathname === "/newspaper") return send(res, 200, readNewspaper(ctx));
+      if (url.pathname === "/newspaper/plan") {
+        try {
+          if(req.method === "GET")return send(res,200,readNewspaperPlan(ctx));
+          if(req.method === "POST"){
+            if(newspaperBusy(ctx))return send(res,409,{error:"newspaper_busy",message:"请等待本次出刊结束后再修改计划。"});
+            const body=await readBody(req,4096);
+            return send(res,200,saveNewspaperPlan(ctx,body,body.enabled===true?Boolean(readNewspaperModel(ctx).selection):false));
+          }
+        } catch(error){return send(res,400,{error:"invalid_newspaper_plan",message:error instanceof PublicationPlanError?error.message:"出刊计划无法读取或保存。"});}
+      }
+      if (req.method === "POST" && url.pathname === "/newspaper/generate") {
+        try {
+          const body = await readBody(req, 4096);
+          if (Object.keys(body).some(key => !["edition","start","end"].includes(key))) return send(res, 400, {error:"bad_request",message:"仅接受刊物类型与时间范围，不接受模型或资料覆盖。"});
+          const result = generateNewspaper(ctx, body.edition,body.start!==undefined||body.end!==undefined?{range:{start:body.start,end:body.end}}:{});
+          return send(res, result.started ? 202 : 200, result);
+        } catch (error) { return send(res, 400, {error:error instanceof NewspaperError?error.code:"newspaper_failed",message:error instanceof NewspaperError?error.message:"出刊请求未完成，请检查出刊AI配置后重试。"}); }
+      }
       if (req.method === "GET" && url.pathname === "/newspaper/briefs") return send(res, 200, readNewspaperBriefs(ctx));
       if (url.pathname === "/newspaper/model") {
         if (req.method === "GET") return send(res, 200, readNewspaperModel(ctx));
@@ -243,11 +282,6 @@ export function createApiServer(ctx: ServiceContext, opts: { token: string; cook
       if(req.method==="GET"&&url.pathname==="/news-hub"){
         try{return send(res,200,await newsData(ctx.repoRoot,q));}catch(e){return send(res,503,{error:e instanceof Error?e.message:"资讯暂不可用，请稍后重试。"});}
       }
-      if (req.method === "GET" && url.pathname === "/accounts") return send(res, 200, readAccounts(ctx.dataRoot));
-      if (req.method === "POST" && url.pathname === "/accounts") {
-        const result = updateAccounts(ctx.dataRoot, await readBody(req, 4096));
-        return send(res, result.status, result.data);
-      }
       if (req.method === "GET" && url.pathname === "/watch-board") return send(res,200,readWatchBoard(ctx.dataRoot));
       if (req.method === "POST" && url.pathname === "/watch-board") {const result=writeWatchBoard(ctx.dataRoot,await readBody(req));return send(res,result.status,result.data);}
       if (req.method === "GET" && url.pathname === "/board") {
@@ -261,6 +295,10 @@ export function createApiServer(ctx: ServiceContext, opts: { token: string; cook
       if (req.method === "GET" && url.pathname === "/update") return send(res, 200, await updateStatus({ repoRoot: ctx.repoRoot, dataRoot: ctx.dataRoot }));
       if (req.method === "POST" && url.pathname === "/update") return send(res, 200, await updateAction({ repoRoot: ctx.repoRoot, dataRoot: ctx.dataRoot }, await readBody(req)));
       if (req.method === "GET" && url.pathname === "/local-agents") return send(res, 200, await localAgents(ctx, process.env, url.searchParams.get('provider') ?? undefined));
+      if (req.method === "GET" && url.pathname === "/local-agents/codex/models") {
+        try { return send(res, 200, { models: await queryCodexModels(), queriedAt: new Date().toISOString() }); }
+        catch (error) { return send(res, 400, { error: "codex_models_unavailable", message: error instanceof LocalAgentError ? error.message : "Codex 模型查询失败，请重试。" }); }
+      }
       // 设置页手动指定 WorkBuddy 位置:{"path": "D:\\Program Files\\WorkBuddy"};{"path": null} = 恢复自动检测
       if (req.method === "POST" && url.pathname === "/local-agents/codebuddy/path") {
         const b = await readBody(req);
@@ -570,13 +608,13 @@ async function main(): Promise<void> {
   loadSavedAgentPaths(ctx.dataRoot);
   const tk = resolveToken(ctx);
   const srv = createApiServer(ctx, { token: tk.token, cookieLogin: loopback });
-  // 资讯暂停期间，旧版提醒也不能在后台取公司公告。
-  if (!NEWS_RECEIVING_PAUSED && process.env.BBTRADING_SCHEDULER !== "off") startScheduler(ctx);
+  srv.once("close",startNewspaperPlan(ctx,{canStart:()=>!restoreLocked(ctx),busy:()=>newspaperBusy(ctx),generate:slot=>generateNewspaper(ctx,slot.edition,{slot,automatic:true})}));
+  // 公开版页面按需取数；后台任务须显式开启，避免默认触发出刊或公告调度。
+  if (!NEWS_RECEIVING_PAUSED && process.env.BBTRADING_SCHEDULER === "on") startScheduler(ctx);
   // 🔴 打印**实际绑上的端口**,不是请求的那个 —— `--port 0` 时请求的是 0,
   //    调用方（桌面外壳）就是靠这一行知道该连哪儿的
   srv.listen(port, host, () => {
-    if (process.env.BBTRADING_SCHEDULER !== "off") {
-      srv.once("close", startNewspaper(ctx));
+    if (process.env.BBTRADING_SCHEDULER === "on") {
       srv.once("close", startNewsArchive(ctx));
     }
     // 🔴 **整行都用实际端口**。只改前半段的话,给用户点的那个登录链接仍然写着 `:0`,

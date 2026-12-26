@@ -3,10 +3,7 @@ import { backend } from "./backend";
 import { sourcesMarkdown } from "./chatSources";
 import { bucketLabels, positionLedger, sideLabels, tradeLabels } from "./positionLedger";
 import type { Decision, DecisionAiContextSelection } from "./decisionWorkspace";
-import type { EventEvidence } from "./eventHorizon";
 import { INVESTMENT_LLM_KEY, readAiRuntime } from "./llmStore";
-import type { ReflectionTexts } from "@/components/ReflectionDiscipline";
-import { calendarInstructions, calendarIntent } from "./calendarImport";
 
 const fmt = (value: number) => value.toLocaleString("zh-CN", { maximumFractionDigits: 10 });
 const trimNote = (value: string, limit = 10_000) => {
@@ -21,7 +18,7 @@ const AGENT_INTENT = /查(一下|一查|找|看|询|证|证实)|搜索|搜寻|�
 
 export function resolveInvestmentAiMode(message: string, choice: AiModeChoice = "auto"): AiExecutionMode {
   if (choice === "direct" || choice === "agent") return choice;
-  return AGENT_INTENT.test(message) || calendarIntent.test(message) ? "agent" : "direct";
+  return AGENT_INTENT.test(message) ? "agent" : "direct";
 }
 
 function currentPositionSummary(decision: Decision): string {
@@ -35,17 +32,6 @@ function currentPositionSummary(decision: Decision): string {
 
 const enabledByDefault = (value: boolean | undefined) => value !== false;
 
-function eventEntryLines(entry: EventEvidence, depth = 0): string[] {
-  const prefix = "  ".repeat(depth) + "- ";
-  const detail = trimNote(entry.detail, 1_000);
-  const meta = [entry.date, entry.source, entry.url, entry.provenance].filter(Boolean).join(" · ");
-  return [
-    `${prefix}${entry.title}${meta ? `（${meta}）` : ""}`,
-    ...(detail ? [`${"  ".repeat(depth + 1)}${detail}`] : []),
-    ...(entry.children ?? []).flatMap(child => eventEntryLines(child, depth + 1)),
-  ];
-}
-
 function selectedSymbols(decision: Decision, selection: DecisionAiContextSelection) {
   const symbols = [...new Map([
     ...(decision.positionMarket ? [[decision.positionMarket.symbol, decision.positionMarket.name] as const] : []),
@@ -58,7 +44,6 @@ function selectedSymbols(decision: Decision, selection: DecisionAiContextSelecti
 export function decisionAiContext(
   decision: Decision,
   selection: DecisionAiContextSelection = {},
-  reflectionTexts: ReflectionTexts = { reflection: "", discipline: "" },
 ): string {
   const trades = decision.positionTrades ?? [];
   const ledger = positionLedger(trades);
@@ -117,22 +102,6 @@ export function decisionAiContext(
       }
     }
   }
-  if (selection.includeEventHorizon && decision.eventHorizon) {
-    const branches = decision.eventHorizon.branches.filter(branch => !selection.excludedEventBranches?.includes(branch.id));
-    lines.push(`事件视界主题：${decision.eventHorizon.topic}`);
-    if (decision.eventHorizon.detail) lines.push(`主题说明：${trimNote(decision.eventHorizon.detail, 2_000)}`);
-    for (const branch of branches) {
-      lines.push(`事件分支：${branch.name}${branch.detail ? `；${trimNote(branch.detail, 1_000)}` : ""}`);
-      lines.push(...branch.entries.flatMap(entry => eventEntryLines(entry)));
-    }
-    if (!branches.length) lines.push("本轮未选择事件视界分支。");
-  }
-  if (selection.includeReflection && reflectionTexts.reflection.trim()) {
-    lines.push(`感悟：\n${trimNote(reflectionTexts.reflection)}`);
-  }
-  if (selection.includeDiscipline && reflectionTexts.discipline.trim()) {
-    lines.push(`纪律：\n${trimNote(reflectionTexts.discipline)}`);
-  }
   const output: string[] = [];
   let length = 0;
   for (const line of lines) {
@@ -153,9 +122,6 @@ export function decisionAiContextSummary(decision: Decision, selection: Decision
     enabledByDefault(selection.includePosition) ? `持仓信息（${trades.length} 笔流水）` : "未附持仓",
     enabledByDefault(selection.includeDecisionNote) && decision.notes.decision.trim() ? "操作图表" : "",
     selection.includeChartDrawings ? "行情标注" : "",
-    selection.includeEventHorizon ? "事件视界" : "",
-    selection.includeReflection ? "感悟" : "",
-    selection.includeDiscipline ? "纪律" : "",
   ].filter(Boolean);
   return [
     symbols.length ? `${symbols.length} 个标的` : "未选标的",
@@ -171,9 +137,7 @@ export async function sendInvestmentAi(
   const source = readAiRuntime(INVESTMENT_LLM_KEY).config?.source;
   if (!source) throw new Error("请先接入投研 AI。");
   // 后端按「【问题】」标记区分用户输入与附带页面资料，4000 字限制只应作用于问题。
-  const calendarContext = calendarIntent.test(message)
-    ? `\n当前北京时间：${new Date().toLocaleString("sv-SE", { timeZone: "Asia/Shanghai" })}\n${calendarInstructions}` : "";
-  const fullMessage = (context || calendarContext) ? (context ?? "") + calendarContext + "\n【问题】\n" + message : message;
+  const fullMessage = context ? context + "\n【问题】\n" + message : message;
   const response = await backend.chat(fullMessage, session, signal, source, executionMode ?? "agent");
   if (!response.reply.trim()) throw new Error("检索结束但模型未返回正文，请重试。");
   return response.reply + sourcesMarkdown(response);

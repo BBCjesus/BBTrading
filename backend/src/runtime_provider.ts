@@ -19,6 +19,7 @@ import path from "node:path";
 import { PROVIDER_ID_RE, apiCapabilityOf, apiVerificationOf, loadProviderProfile, providerUrlError, renamedProviderHint, type StructuredOutputMode } from "./providers.ts";
 import { loadProductConfig } from "./productConfig.ts";
 import type { LocalAgentId } from "./local_agent_runtime.ts";
+import { validCodexModelId } from "./local_agent_runtime.ts";
 
 /** 界面传下来的那一份。字段名与开源版一致，便于上游页面直接复用。 */
 export interface LlmOverride {
@@ -82,7 +83,6 @@ const LOCAL_AGENT_BY_PROVIDER = Object.freeze({
   "cli-codebuddy": "codebuddy",
 } as const satisfies Record<string, LocalAgentId>);
 const DEFAULT_CODEX_MODEL = "gpt-6.1-sol";
-const CODEX_MODEL_IDS = ["gpt-6-luna", "gpt-6.1-sol"] as const;
 
 /** 只在本机 / 内网用的名字(RFC 6761 / 6762 / 8375 与 ICANN 保留的 .internal 等):远程模式下页面不能填 */
 const PRIVATE_NAME_SUFFIXES = [".localhost", ".local", ".internal", ".home.arpa", ".localdomain"];
@@ -123,8 +123,8 @@ export function resolveRuntimeProvider(
       const selectedModel = id === "cli-codex"
         ? (!requestedModel || requestedModel === legacyModel ? DEFAULT_CODEX_MODEL : requestedModel)
         : requestedModel;
-      if (selectedModel && selectedModel !== legacyModel && (id !== "cli-codex" || !CODEX_MODEL_IDS.includes(selectedModel as typeof CODEX_MODEL_IDS[number]))) {
-        throw new RuntimeProviderError("model_not_supported", "本机 Codex 订阅目前支持选择 GPT-6 Luna 或 GPT-6.1 Sol；其它本机订阅使用其默认模型");
+      if (selectedModel && selectedModel !== legacyModel && (id !== "cli-codex" || !validCodexModelId(selectedModel))) {
+        throw new RuntimeProviderError("model_not_supported", "Codex 模型名称格式无效；其它本机订阅使用其默认模型");
       }
       return { runtime: "local-agent", agent: LOCAL_AGENT_BY_PROVIDER[id as keyof typeof LOCAL_AGENT_BY_PROVIDER],
         ...(id === "cli-codex" ? { model: selectedModel } : {}), env: baseEnv };

@@ -11,6 +11,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 import requests
+from urllib.parse import urlsplit
 
 TZ = ZoneInfo('Asia/Shanghai')
 SOURCE_ROOT = Path(__file__).resolve().parents[2] / 'research/skills/data-access/scripts'
@@ -33,13 +34,24 @@ def item(title, body, stamp, source, url, kind='flash', important=False, symbol=
  title, body = plain(title,240), plain(body)
  return {'id':hashlib.sha256(f'{source}|{identity or url}|{stamp}|{title}'.encode()).hexdigest()[:24], 'title':title or body[:100], 'body':body,'time':stamp,'source':source,'url':safe_url(url),'kind':kind,'important':bool(important),'symbol':symbol}
 
+DIRECT_NEWS_HOSTS = frozenset(('m.cls.cn', 'api-one-wscn.awtmt.com', 'www.cninfo.com.cn'))
+
+def request(url, params=None, data=None):
+ host=urlsplit(url).hostname
+ if host not in DIRECT_NEWS_HOSTS:raise ValueError('Unsupported news host')
+ referer='https://www.cls.cn/' if host=='m.cls.cn' else 'https://wallstreetcn.com/' if host=='api-one-wscn.awtmt.com' else 'https://www.cninfo.com.cn/new/disclosure'
+ with requests.Session() as session:
+  session.trust_env=False
+  response=session.request('POST' if data is not None else 'GET',url,params=params,data=data,headers={'User-Agent':'Mozilla/5.0','Referer':referer},timeout=(4,10))
+ response.raise_for_status()
+ return response
+
 def get(url,params=None):
- r=requests.get(url, params=params, headers={'User-Agent':'Mozilla/5.0','Referer':'https://www.cls.cn/'},timeout=10)
- r.raise_for_status()
- return r.json()
+ return request(url,params).json()
+
 
 def flash_cls():
- response=requests.get('https://m.cls.cn/telegraph',timeout=10)
+ response=request('https://m.cls.cn/telegraph')
  response.raise_for_status()
  page=response.content.decode('utf-8')
  state=re.search(r'__NEXT_DATA__\s*=\s*',page)
@@ -76,30 +88,50 @@ def flash():
  return {'items':unique(rows),'sources':states,'note':'公开快讯摘要，按来源发布时间排序；重要标记沿用来源。当前批次有数量上限，非完整历史归档。'}
 
 def calendar(day):
- from sources.astock_ported import macro_calendar
- start=datetime.strptime(day,'%Y-%m-%d').date()
- end=start+timedelta(days=6)
- result=macro_calendar(start.isoformat(),end.isoformat(),min_importance=1)
- rows=result.to_dict('records') if hasattr(result,'to_dict') else result
+ start=datetime.strptime(day,'%Y-%m-%d').replace(tzinfo=TZ)
+ end=start+timedelta(days=7)
+ data=get('https://api-one-wscn.awtmt.com/apiv1/finance/macrodatas',{'start':int(start.timestamp()),'end':int(end.timestamp())-1})
+ rows=(data.get('data') or {}).get('items')
+ if data.get('code')!=20000 or not isinstance(rows,list):raise ValueError('Invalid calendar response')
+ if not rows and start.date()<=datetime.now(TZ).date():raise ValueError('Unexpected empty calendar week')
  items=[]
- for r in rows:
-  n=item(r.get('title'),' ',str(r.get('time','')).replace(' ','T')+':00+08:00','华尔街见闻','https://wallstreetcn.com/calendar','calendar',int(r.get('importance',1))>=3)
-  n.update({k:r.get(k) for k in ['country','actual','forecast','previous','revised','unit','period','importance']})
-  n['calendar_kind']=r.get('kind')
+ for row in rows:
+  stamp=row.get('public_date');level=row.get('importance')
+  if isinstance(stamp,bool) or not isinstance(stamp,(int,float)) or not row.get('id'):raise ValueError('Missing calendar time or ID')
+  when=datetime.fromtimestamp(stamp,TZ)
+  if not start<=when<end or isinstance(level,bool) or level not in (1,2,3,4):raise ValueError('Mismatched calendar range or importance')
+  kind={'FD':'data','FE':'event'}.get(row.get('calendar_type'))
+  if not kind:continue
+  n=item(row.get('title'),row.get('event'),when.isoformat(),'华尔街见闻','https://wallstreetcn.com/calendar','calendar',level>=3,identity=str(row['id']))
+  n.update({key:None if row.get(key) in (None,'') else row.get(key) for key in ('country','actual','forecast','previous','revised','unit','period')})
+  n.update(calendar_kind=kind,importance=level)
   items.append(n)
- return {'items':sorted(items,key=lambda n:n['time']),'sources':[{'source':'华尔街见闻','ok':True,'count':len(items)}],'note':f'{start} 至 {end}，北京时间；空白数值表示来源未提供，预期并非实际结果。'}
+ return {'items':sorted(items,key=lambda n:n['time']),'sources':[{'source':'华尔街见闻','ok':True,'count':len(items)}],'note':f'{start.date()} 至 {(end-timedelta(days=1)).date()}，北京时间；预期和前值不是实际结果。'}
+
+
+def announcements(symbol,category):
+ rows=get('https://www.cninfo.com.cn/new/data/szse_stock.json').get('stockList')
+ if not isinstance(rows,list):raise ValueError('Missing stock mapping')
+ org=next((r.get('orgId') for r in rows if r.get('code')==symbol),None)
+ if not org:raise ValueError('Stock not in official mapping')
+ payload={'stock':f'{symbol},{org}','tabName':'fulltext','pageSize':'30','pageNum':'1','column':'','category':'','plate':'','seDate':'','searchkey':'','secid':'','sortName':'','sortType':'','isHLtitle':'true'}
+ data=request('https://www.cninfo.com.cn/new/hisAnnouncement/query',data=payload).json()
+ if 'announcements' not in data or data.get('announcements') is not None and not isinstance(data['announcements'],list):raise ValueError('Invalid announcements response')
+ result=[]
+ for row in data.get('announcements') or []:
+  if row.get('secCode')!=symbol:raise ValueError('Wrong announcement stock')
+  stamp=row.get('announcementTime')
+  if not isinstance(stamp,(int,float)) or isinstance(stamp,bool) or not row.get('announcementId'):raise ValueError('Missing announcement identity/time')
+  title=plain(row.get('announcementTitle'));major=bool(re.search('重大|重组|收购|减持|增持|诉讼|停牌|复牌|业绩|分红|合同|回购',title))
+  if category=='major' and not major:continue
+  result.append(item(title,'',datetime.fromtimestamp(stamp/1000,TZ).date().isoformat(),'巨潮资讯·公司公告',f"https://www.cninfo.com.cn/new/disclosure/detail?annoId={row['announcementId']}",'announcement',major,symbol,identity=str(row['announcementId'])))
+ return {'items':result,'sources':[{'source':'巨潮资讯·公司公告','ok':True,'count':len(result)}],'note':'最近30条公告索引；日期为披露日，非精确发布时间，请核对原公告。'}
+
 
 def stock(symbol,category):
  if not re.fullmatch(r'\d{6}',symbol):return {'items':[],'sources':[],'note':'第一版逐只公告、问答和研报覆盖A股；指数、港美股及币安合约尚未接入，不替换成其他标的。'}
  if category in ('announcements','major'):
-  from sources.cninfo import cninfo_announcements
-  rows=cninfo_announcements(symbol,page_size=30)
-  out=[]
-  for r in rows:
-   title=plain(r.get('title'));major=bool(re.search('重大|重组|收购|减持|增持|诉讼|停牌|复牌|业绩|分红|合同|回购',title))
-   if category=='major' and not major:continue
-   out.append(item(title,'',str(r.get('date',''))[:10],'巨潮资讯·公司公告',r.get('url'),'announcement',major,symbol))
-  return {'items':out,'sources':[{'source':'巨潮资讯·公司公告','ok':True,'count':len(out)}],'note':'最近30条公告索引；日期为披露日，非精确发布时间。重大事项按标题关键词筛选，可能漏判，请核对原公告。'}
+  return announcements(symbol,category)
  if category=='questions':
   if symbol.startswith(('6','9')):
    from sources.astock_ported import sse_e_interaction
@@ -164,7 +196,7 @@ def run(mode,arg,category):
  try:
   result=flash() if mode=='flash' else calendar(arg) if mode=='calendar' else ipo_events() if mode=='ipo' else lockup_events() if mode=='lockup' else stock(arg,category)
  except Exception:
-  result={'items':[],'sources':[{'source':{'calendar':'华尔街见闻','watch':'自选资讯来源','ipo':'东方财富·沪深京新股日历','lockup':'东方财富·限售股解禁'}.get(mode,'资讯来源'),'ok':False,'message':'当前来源连接或解析失败，请稍后重试；没有用演示内容替代。'}],'note':'取数未完成，不能据此认定没有资讯。'}
+  result={'items':[],'sources':[{'source':{'calendar':'华尔街见闻','watch':'巨潮资讯·公司公告' if category in ('announcements','major') else '自选资讯来源','ipo':'东方财富·沪深京新股日历','lockup':'东方财富·限售股解禁'}.get(mode,'资讯来源'),'ok':False,'message':'当前来源连接或解析失败，请稍后重试；没有用演示内容替代。'}],'note':'取数未完成，不能据此认定没有资讯。'}
  result['fetched_at']=int(time.time());return json_safe(result)
 
 if __name__=='__main__':

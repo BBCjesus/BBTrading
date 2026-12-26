@@ -54,6 +54,8 @@ export type Decision = {
   positionMarket?: Pick<WatchCandidate, "symbol" | "name">;
   positionPlansHeight?: number;
   positionLedgerVersion?: 2;
+  // 不兼容的旧流水仅退出当前计算，原始内容保留供备份和恢复。
+  legacyPositionLedger?: { positionTrades?: unknown; positionMarket?: unknown; positionLedgerVersion?: unknown };
   positionLedgerWidths?: { trades?: number[]; compactTrades?: number[]; summary?: number[] };
   positionLedgerRowHeights?: Record<string, number>;
   eventHorizonPanelHeight?: number;
@@ -86,22 +88,19 @@ export function listDecisions(db: IDBDatabase): Promise<Decision[]> {
     request.onsuccess = () => {
       const stored = request.result as (Omit<Decision, "notes"> & { notes: { decision?: string; market?: string; news?: string }; positionPlans?: unknown; positionPlansColumnWidths?: unknown })[];
       decisions = stored.map(decision => {
-        const { positionPlans, positionPlansColumnWidths, ...current } = decision;
-        const { market, news, ...notes } = decision.notes;
+        const current = { ...decision };
         const resetTrades = current.positionLedgerVersion !== 2 && (current.positionTrades !== undefined || current.positionMarket !== undefined);
         if (resetTrades) {
+          current.legacyPositionLedger ??= {
+            positionTrades: current.positionTrades, positionMarket: current.positionMarket,
+            positionLedgerVersion: current.positionLedgerVersion,
+          };
           delete current.positionTrades;
           delete current.positionMarket;
           current.positionLedgerVersion = 2;
         }
-        const images = { ...decision.images };
-        for (const id of Object.keys(images)) {
-          const link = "attachment:" + id;
-          if ((news?.includes(link) || market?.includes(link)) && !notes.decision?.includes(link)) delete images[id];
-        }
-        const migrated = { ...current, notes: { ...notes, decision: notes.decision ?? "" }, images } as Decision;
-        if (resetTrades || Object.hasOwn(decision, "positionPlans") || Object.hasOwn(decision, "positionPlansColumnWidths")
-          || Object.hasOwn(decision.notes, "market") || Object.hasOwn(decision.notes, "news")) store.put(migrated);
+        const migrated = { ...current, notes: { ...decision.notes, decision: decision.notes.decision ?? "" } } as Decision;
+        if (resetTrades) store.put(migrated);
         return migrated;
       }).sort((a, b) => (a.sortOrder ?? a.createdAt) - (b.sortOrder ?? b.createdAt) || a.createdAt - b.createdAt);
     };

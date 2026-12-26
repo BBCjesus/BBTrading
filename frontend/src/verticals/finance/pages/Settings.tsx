@@ -1,4 +1,3 @@
-import { Link, useSearchParams } from "react-router-dom";
 import { Check, KeyRound, LoaderCircle, RefreshCw, ShieldCheck, Sparkles, Terminal, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { PageHeader } from "@/components/ui/PageHeader";
@@ -6,6 +5,7 @@ import { useAiPage } from "../../../core/ai/pageContext";
 import { GlassCard } from "@/components/ui/GlassCard";
 import { backend, friendlyAgentError, type LocalAgentStatus, type NewspaperModelSettings, type ProductInfo } from "@/lib/backend";
 import { API_MODELS, CODEX_MODEL_CHOICES, PROVIDER_BASE, SUBSCRIPTION_MODELS, apiPresetForSaved, isCliProvider, modelNameForPreset, providerOfModel, type ProviderId } from "@/lib/ai-models";
+import { CodexModelSelect } from "@/components/CodexModelSelect";
 import { clearLlm, saveLlm } from "@/lib/llm";
 import { clearUserLlm, INVESTMENT_LLM_KEY, LLM_KEY, saveUserLlm } from "@/lib/llmStore";
 import { testAndSaveAi } from "@/lib/aiConnection";
@@ -147,11 +147,11 @@ function ActionRow(
   );
 }
 
-function NewspaperModelCard() {
+export function NewspaperModelCard() {
   const [mode, setMode] = useState<"subscription" | "api">("subscription");
   const [settings, setSettings] = useState<NewspaperModelSettings | null>(null);
   const [provider, setProvider] = useState("");
-  const [model, setModel] = useState<string>(CODEX_MODEL_CHOICES[0].id);
+  const [model, setModel] = useState<string>("");
   const [baseURL, setBaseURL] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -165,9 +165,9 @@ function NewspaperModelCard() {
     void backend.newspaperModel(controller.signal).then(data => {
       setSettings(data);
       const savedProvider = data.selection?.provider;
-      setMode(savedProvider && savedProvider !== "cli-codex" ? "api" : "subscription");
+      setMode(savedProvider && !isCliProvider(savedProvider) ? "api" : "subscription");
       setProvider(savedProvider ?? (data.options.some(item => item.id === "cli-codex") ? "cli-codex" : ""));
-      setModel(data.selection?.model ?? CODEX_MODEL_CHOICES[0].id);
+      setModel(data.selection?.model ?? "");
       setBaseURL(data.selection?.baseURL ?? "");
     }).catch(() => {
       if (!controller.signal.aborted) setError("暂时无法读取出刊设置，请确认 BBTrading 后台已重启。");
@@ -178,14 +178,15 @@ function NewspaperModelCard() {
   async function save(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!option || busy || settings?.locked) return;
+    if (subscription && provider === "cli-codex" && !model.trim()) { setError("请先查询并选择 Codex 模型。"); return; }
     setBusy(true);
     setMessage("");
     setError("");
     try {
       setSettings(await backend.saveNewspaperModel(subscription
-        ? { provider, model }
+        ? { provider, ...(provider === "cli-codex" ? { model } : {}) }
         : { provider, model: model.trim(), ...(custom ? { baseURL: baseURL.trim() } : {}) }));
-      setMessage("连接通过，后台将在下一轮检查时使用这个模型。");
+      setMessage("连接通过，配置已保存。可到报纸页点击“生成本期”。");
     } catch (e) {
       setError(e instanceof Error ? e.message : "保存失败，请重试。");
     } finally { setBusy(false); }
@@ -195,9 +196,9 @@ function NewspaperModelCard() {
     if (!settings || mode === method) return;
     setMode(method);
     const saved = settings.selection;
-    const next = settings.options.find(item => item.id === saved?.provider && (item.id === "cli-codex") === (method === "subscription"));
+    const next = settings.options.find(item => item.id === saved?.provider && isCliProvider(item.id) === (method === "subscription"));
     setProvider(next?.id ?? (method === "subscription" ? "cli-codex" : ""));
-    setModel(next ? saved?.model ?? (saved?.provider === "cli-codex" ? CODEX_MODEL_CHOICES[0].id : next.model ?? "") : CODEX_MODEL_CHOICES[0].id);
+    setModel(next ? saved?.model ?? next.model ?? "" : "");
     setBaseURL(next ? saved?.baseURL ?? "" : "");
     setMessage("");
     setError("");
@@ -205,20 +206,14 @@ function NewspaperModelCard() {
 
   return <div>
     <p className="mb-3 text-sm text-muted-foreground">{settings?.selection
-      ? "配置成功 · 目前使用的模型：" + (settings.selection.model ?? (settings.selection.provider === "cli-codex" ? CODEX_MODEL_CHOICES[0].name : settings.options.find(item => item.id === settings.selection?.provider)?.label))
-      : settings ? "使用后台默认 AI 来源" : error ? "出刊配置暂不可用" : "正在读取出刊配置…"}</p>
+      ? "配置成功 · 目前使用的模型：" + (settings.selection.model ?? (settings.selection.provider === "cli-codex" ? "Codex 默认模型（未指定）" : settings.options.find(item => item.id === settings.selection?.provider)?.label))
+      : settings ? "尚未配置出刊 AI" : error ? "出刊配置暂不可用" : "正在读取出刊配置…"}</p>
     <ConnectionModes mode={mode} onChange={pickMode} disabled={!settings || busy || settings.locked}
       apiHint="选择模型，API Key 由后台从环境变量读取。" />
     <GlassCard className="mb-4">
     {settings && <form className="space-y-4 text-sm" onSubmit={save}>
       <fieldset disabled={busy || settings.locked} className="space-y-4">
-        {subscription ? <div className="space-y-3"><div className="grid gap-2 sm:grid-cols-3"><div className="flex items-center gap-2.5 rounded-lg border border-primary/60 bg-primary/10 px-3 py-2.5">
-          <Terminal className="h-4 w-4 text-primary" />
-          <span className="text-sm font-medium">{option?.label ?? "Codex 订阅"}</span>
-          <Check className="h-3.5 w-3.5 text-primary" />
-        </div></div><label className="block space-y-1 text-xs"><span>Codex 模型</span><select className={INPUT} value={model} onChange={event => setModel(event.target.value)}>
-          {CODEX_MODEL_CHOICES.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
-        </select></label></div> : <label className="block space-y-1 text-xs">
+        {subscription ? <div className="space-y-3"><div className="grid gap-2 sm:grid-cols-3">{settings.options.filter(item => isCliProvider(item.id)).map(item => <button key={item.id} type="button" aria-pressed={provider === item.id} onClick={() => { setProvider(item.id); setModel(settings.selection?.provider === item.id ? settings.selection.model ?? "" : ""); setError(""); setMessage(""); }} className="flex items-center gap-2.5 rounded-lg border border-border px-3 py-2.5 text-left aria-pressed:border-primary aria-pressed:bg-primary/10"><Terminal className="h-4 w-4"/><span>{item.label}</span></button>)}</div>{provider === "cli-codex" ? <CodexModelSelect value={model} onChange={setModel}/> : <p className="text-xs text-muted-foreground">使用本机已登录工具的默认模型，不在此查询或切换模型。</p>}</div> : <label className="block space-y-1 text-xs">
           <span>选择模型</span>
           <select className={INPUT} value={provider} onChange={event => {
             const id = event.target.value;
@@ -229,7 +224,7 @@ function NewspaperModelCard() {
             setError("");
           }}>
             <option value="">请选择</option>
-            {settings.options.filter(item => (item.id === "cli-codex") === subscription).map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
+            {settings.options.filter(item => isCliProvider(item.id) === subscription).map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
           </select>
         </label>}
         {!subscription && <label className="block space-y-1 text-xs">
@@ -242,10 +237,10 @@ function NewspaperModelCard() {
             type="url" placeholder="https://你的网关地址/v1" required maxLength={500} />
         </label>}
       </fieldset>
-      {subscription && <p className="text-xs text-muted-foreground">使用本机已登录的 Codex 订阅，并在每次调用时固定指定所选模型。如需登录，在终端运行 <code>codex login</code>。</p>}
+      {subscription && <p className="text-xs text-muted-foreground">使用本机已登录的对应订阅工具；Codex使用所选模型，Claude与WorkBuddy使用各自默认模型。自动出刊也会使用这里保存的出刊配置。</p>}
       {option?.envKey && <p className="text-xs text-muted-foreground">后台从环境变量 <code>{option.envKey}</code> 读取密钥。设置变量后请重启 BBTrading。</p>}
       {settings.locked && <p className="text-xs text-muted-foreground">仅本机访问模式可以修改出刊模型。</p>}
-      <button type="submit" disabled={busy || settings.locked || !option || !model.trim() || (custom && !baseURL.trim())}
+      <button type="submit" disabled={busy || settings.locked || !option || ((!subscription || provider === "cli-codex") && !model.trim()) || (custom && !baseURL.trim())}
         className={SAVE_BUTTON}>
         {busy && <LoaderCircle className="h-4 w-4 animate-spin" />}
         {busy ? "正在实测连接…" : "测试并保存"}
@@ -254,22 +249,6 @@ function NewspaperModelCard() {
     {message && <p role="status" className="mt-2 text-xs text-primary">{message}</p>}
     {error && <p role="alert" className="mt-2 text-xs text-destructive">{error}</p>}
     </GlassCard>
-  </div>;
-}
-
-export function AiSettingsPage() {
-  const [params] = useSearchParams();
-  const tab = params.get("type") === "newspaper" ? "newspaper" : "investment";
-  return <div>
-    <PageHeader title="配置 AI" />
-    <nav aria-label="AI 配置类型" className="mb-4 flex flex-wrap gap-2">
-      {([["newspaper", "出刊 AI"], ["investment", "投研 AI"]] as const).map(([key, label]) =>
-        <Link key={key} to={"/settings/ai?type=" + key} aria-current={tab === key ? "page" : undefined}
-          className="rounded-lg border border-border px-4 py-2 text-sm aria-[current=page]:border-primary aria-[current=page]:text-primary">
-          {label}
-        </Link>)}
-    </nav>
-    {tab === "newspaper" ? <NewspaperModelCard /> : <Settings investment />}
   </div>;
 }
 
@@ -288,8 +267,7 @@ export function Settings({ investment = false }: { investment?: boolean } = {}) 
   const existingCliId = existing && existingIsCli && SUBSCRIPTION_MODELS.some((x) => x.id === existing.model)
     ? existing.model : (SUBSCRIPTION_MODELS[0]?.id ?? "");
   const [cliId, setCliId] = useState(existingCliId);
-  const [codexModel, setCodexModel] = useState(existing?.provider === "cli-codex" && CODEX_MODEL_CHOICES.some(x => x.id === existing.model)
-    ? existing.model : "gpt-6.1-sol");
+  const [codexModel, setCodexModel] = useState(existing?.provider === "cli-codex" && existing.model !== "codex" ? existing.model : "");
   const first = API_MODELS[0]!;   // 清单是编译期常量,非空
   const [apiId, setApiId] = useState(apiPresetForSaved(existing));
   const [baseURL, setBaseURL] = useState(existing && !existingIsCli ? existing.baseURL : (PROVIDER_BASE[first.provider] ?? ""));
@@ -384,6 +362,7 @@ export function Settings({ investment = false }: { investment?: boolean } = {}) 
     const m = SUBSCRIPTION_MODELS.find((x) => x.id === cliId);
     const detected = m ? agentOf(m.provider) : undefined;
     if (!m || !detected?.available) return oops(detected?.detail ?? (agentErr || "这台机器还没有检测到可用的本地 Agent"));
+    if (m.provider === "cli-codex" && !codexModel.trim()) return oops("请先查询并选择 Codex 模型。");
     const cfg = { provider: m.provider, baseURL: "", apiKey: "", model: m.provider === "cli-codex" ? codexModel : m.id };
     setTesting(true); setMsg(""); setMsgErr("");
     try {
@@ -430,10 +409,9 @@ export function Settings({ investment = false }: { investment?: boolean } = {}) 
   return (
     <div>
       {!investment && <PageHeader title={title} />}
-      <section className="rounded-lg border p-4 text-sm"><h2 className="font-semibold">浏览器数据备份</h2><p className="my-2 text-muted-foreground">查看本机导出状态，下载或恢复决策卡、对话和浏览器偏好。不包含登录凭据和 API 密钥。</p><button type="button" className="rounded border px-3 py-2" onClick={() => window.dispatchEvent(new Event("legion-browser-backup-open"))}>打开浏览器备份</button></section>
       <p className="mb-3 text-sm text-muted-foreground">
       {runtime.config ? "配置成功 · 目前使用的模型：" + (runtime.config.source.provider === "cli-codex"
-        ? CODEX_MODEL_CHOICES.find(model => model.id === runtime.config?.source.model)?.name ?? codexModel
+        ? CODEX_MODEL_CHOICES.find(model => model.id === runtime.config?.source.model)?.name ?? runtime.config.source.model
         : SUBSCRIPTION_MODELS.find(model => model.provider === runtime.config?.source.provider)?.name ?? runtime.config.source.model) : "尚未配置投研 AI"}
       </p>
       {err && <p role="alert" className="mb-3 text-xs text-destructive">无法连接本机后台。{err}</p>}
@@ -474,13 +452,11 @@ export function Settings({ investment = false }: { investment?: boolean } = {}) 
                 );
               })}
             </div>
-            {cliId === "codex" && <label className="block max-w-sm space-y-1 text-xs"><span>Codex 模型</span><select className={INPUT} value={codexModel} onChange={event => setCodexModel(event.target.value)}>
-              {CODEX_MODEL_CHOICES.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
-            </select></label>}
-            <details className="text-xs text-muted-foreground">
+            {cliId === "codex" && <CodexModelSelect value={codexModel} onChange={setCodexModel}/>}
+            {cliId === "codebuddy" && <details className="text-xs text-muted-foreground">
               <summary className="cursor-pointer">WorkBuddy 安装位置</summary>
               <WorkBuddyLocation status={agentOf("cli-codebuddy")} onSave={saveCodeBuddyPath} />
-            </details>
+            </details>}
             {SUBSCRIPTION_MODELS.some((m) => agentOf(m.provider)?.status !== "ready") && (
               <button type="button" onClick={() => void recheck()} disabled={rechecking}
                 className="inline-flex items-center gap-1.5 text-xs text-primary hover:underline disabled:cursor-wait disabled:opacity-60">

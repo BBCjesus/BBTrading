@@ -1,3 +1,5 @@
+import { useMarketEnhancement } from "@/hooks/useMarketEnhancement";
+import { isEnhancedSymbol } from "@/lib/marketAccess";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import type { PlotCoordinates } from "@/components/ui/EChart";
 import type { CustomSeriesOption } from "echarts/charts";
@@ -108,9 +110,8 @@ function MarketChart({ market, period, update, snapshot }: {
   snapshot?: Plot;
 }) {
   const palette = usePalette();
-  const chartPalette = useMemo(() => market.symbol.toLowerCase().startsWith("binance:")
-    ? { ...palette, rise: palette.fall, fall: palette.rise }
-    : palette, [market.symbol, palette]);
+  const chartPalette = palette;
+  const enhanced = useMarketEnhancement();
   const [plot, setPlot] = useState<Plot | undefined>(snapshot);
   const [zoom, setZoom] = useState<ChartZoom | null>(null);
   const [tool, setTool] = useState<MarketDrawing["kind"] | "select">();
@@ -134,12 +135,13 @@ function MarketChart({ market, period, update, snapshot }: {
 
   useEffect(() => {
     if (snapshot) { setPlot(snapshot); return; }
+    if (!enhanced && isEnhancedSymbol(market.symbol)) { setPlot({bars: [], error: "增强行情已关闭，历史标注保留；可在行情页管理标的中开启。"}); return; }
     const ctl = new AbortController();
     request<Plot>({ mode: "chart", symbol: market.symbol, period }, ctl.signal)
       .then(data => { if (!ctl.signal.aborted) setPlot(data); })
       .catch(() => { if (!ctl.signal.aborted) setPlot({ bars: [], error: "行情加载失败，请重试。" }); });
     return () => ctl.abort();
-  }, [market.symbol, period, snapshot]);
+  }, [market.symbol, period, snapshot, enhanced]);
 
   const movingAverages = market.movingAverages ?? [5, 10, 20];
   const option = useMemo(() => {
@@ -307,6 +309,7 @@ function MarketChart({ market, period, update, snapshot }: {
     </div>}
     <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
       {plot.source && <span className="text-xs text-muted-foreground">{plot.source}</span>}
+      {plot.coverage_note && <span className="text-xs text-muted-foreground">{plot.coverage_note}</span>}
       <aside aria-label="K线固定信息卡" className="ml-auto max-w-full rounded border border-border bg-muted/30 px-2 py-1 text-[11px]">
         <dl className="flex flex-wrap justify-end gap-x-3 gap-y-0.5 font-mono tabular-nums">
           <div className="flex items-baseline gap-1"><dt className="text-muted-foreground">时间</dt><dd className="whitespace-nowrap">{bar ? new Date(Number(bar[0]) * 1000).toLocaleString("zh-CN", { timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false }) : "—"}</dd></div>
@@ -316,7 +319,7 @@ function MarketChart({ market, period, update, snapshot }: {
             const change = column === 2 || column === 5
               ? Number(bar?.[2]) - Number(bar?.[1])
               : Number(value) - Number(bar?.[2]);
-            const tone = change > 0 ? "text-emerald-500" : change < 0 ? "text-red-500" : "text-muted-foreground";
+            const tone = change > 0 ? "text-danger" : change < 0 ? "text-success" : "text-muted-foreground";
             return <div key={label} className="flex items-baseline gap-1"><dt className="shrink-0 text-muted-foreground">{label}</dt><dd className={`font-medium ${tone}`}>{column === 2 && bar?.[1] ? `${(((Number(value) / Number(bar[1])) - 1) * 100) > 0 ? "+" : ""}${((Number(value) / Number(bar[1]) - 1) * 100).toFixed(2)}%　` : ""}{display}</dd></div>;
           })}
         </dl>

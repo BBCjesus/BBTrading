@@ -111,10 +111,12 @@ export function normalizeLocalAgentTimeoutMs(value: number | undefined): number 
 
 export class LocalAgentError extends Error {
   readonly code: string;
-  constructor(code: string, message: string) {
+  readonly policy?: { event: string; reason: "event" | "tool" | "limit"; tool: string };
+  constructor(code: string, message: string, policy?: LocalAgentError["policy"]) {
     super(message);
     this.name = "LocalAgentError";
     this.code = code;
+    this.policy = policy;
   }
 }
 
@@ -1179,13 +1181,97 @@ export async function probeCodex(env: NodeJS.ProcessEnv = process.env): Promise<
   }
 }
 
+export interface CodexModelChoice { id: string; name: string; isDefault: boolean }
+export const validCodexModelId = (value: string): boolean => /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,159}$/.test(value);
+
+/** Only public model metadata is returned; never return raw app-server messages or stderr. */
+export function parseCodexModelPage(value: unknown): { models: CodexModelChoice[]; cursor: string | null } {
+  const page = value as { data?: unknown; nextCursor?: unknown } | null;
+  if (!page || !Array.isArray(page.data) || (page.nextCursor != null && typeof page.nextCursor !== "string")) {
+    throw new LocalAgentError("agent_probe_failed", "Codex 模型列表格式无法识别，请重试或检查 CLI 版本。");
+  }
+  const models: CodexModelChoice[] = [];
+  for (const entry of page.data) {
+    const item = entry as { model?: unknown; displayName?: unknown; hidden?: unknown; isDefault?: unknown } | null;
+    if (!item || item.hidden === true) continue;
+    if (typeof item.model !== "string" || !validCodexModelId(item.model)) throw new LocalAgentError("agent_probe_failed", "Codex 返回了无效的模型名称。");
+    models.push({ id: item.model, name: typeof item.displayName === "string" ? item.displayName.slice(0, 160) : item.model, isDefault: item.isDefault === true });
+  }
+  return { models, cursor: typeof page.nextCursor === "string" && page.nextCursor ? page.nextCursor : null };
+}
+
+/** Short-lived stdio RPC: initialize + model/list only. No thread, turn or model generation. */
+export function readCodexModelCatalog(launch: { file: string; args: string[] }, env: NodeJS.ProcessEnv, cwd: string, timeoutMs = 20_000): Promise<CodexModelChoice[]> {
+  return new Promise((resolve, reject) => {
+    const child = spawn(launch.file, launch.args, { env, cwd, windowsHide: true, detached: process.platform !== "win32", stdio: ["pipe", "pipe", "ignore"] });
+    trackLocalAgentProcess(child);
+    let done = false, buffer = "", bytes = 0, expected = 0, pages = 0;
+    const models = new Map<string, CodexModelChoice>(), cursors = new Set<string>();
+    const finish = (error?: Error) => {
+      if (done) return;
+      done = true; clearTimeout(timer); child.stdin.end();
+      signalProcessTree(child, "SIGKILL"); untrackLocalAgentProcess(child);
+      if (error) reject(error); else resolve([...models.values()]);
+    };
+    const failure = () => finish(new LocalAgentError("agent_probe_failed", "Codex 模型查询失败，请确认已用 ChatGPT 登录并重试。"));
+    const timer = setTimeout(() => finish(new LocalAgentError("agent_probe_failed", "Codex 模型查询超时，请检查网络后重试。")), timeoutMs);
+    const send = (value: unknown) => child.stdin.write(JSON.stringify(value) + "\n");
+    child.on("error", failure); child.on("exit", () => { if (!done) failure(); }); child.stdin.on("error", failure);
+    child.stdout.setEncoding("utf8");
+    child.stdout.on("data", (chunk: string) => {
+      bytes += Buffer.byteLength(chunk); if (bytes > 2 * 1024 * 1024) { failure(); return; }
+      buffer += chunk;
+      let newline: number;
+      while (!done && (newline = buffer.indexOf("\n")) >= 0) {
+        const line = buffer.slice(0, newline); buffer = buffer.slice(newline + 1);
+        if (!line.trim()) continue;
+        try {
+          const reply = JSON.parse(line);
+          if (reply.method) { if (reply.id !== undefined) send({ id: reply.id, error: { code: -32601, message: "Unsupported" } }); continue; }
+          if (reply.id !== expected) continue;
+          if (reply.error) { failure(); return; }
+          if (expected === 0) {
+            send({ method: "initialized", params: {} }); expected = 1;
+            send({ id: expected, method: "model/list", params: { limit: 100, includeHidden: false } });
+          } else {
+            const page = parseCodexModelPage(reply.result);
+            for (const model of page.models) models.set(model.id, model);
+            if (!page.cursor) { if (!models.size) failure(); else finish(); return; }
+            if (++pages >= 20 || cursors.has(page.cursor)) { failure(); return; }
+            cursors.add(page.cursor); expected++;
+            send({ id: expected, method: "model/list", params: { limit: 100, includeHidden: false, cursor: page.cursor } });
+          }
+        } catch { failure(); return; }
+      }
+    });
+    send({ id: 0, method: "initialize", params: { clientInfo: { name: "bbtrading_model_picker", version: "1.0.0" } } });
+  });
+}
+
+let pendingCodexModels: Promise<CodexModelChoice[]> | null = null;
+export function queryCodexModels(env: NodeJS.ProcessEnv = process.env): Promise<CodexModelChoice[]> {
+  if (pendingCodexModels) return pendingCodexModels;
+  pendingCodexModels = (async () => {
+    const state = await probeCodex(env);
+    if (!state.available) throw new LocalAgentError("agent_probe_failed", state.detail);
+    const bin = findExecutable("codex", env);
+    if (!bin) throw new LocalAgentError("agent_probe_failed", "未检测到 Codex CLI。");
+    const runEnv = localSubscriptionEnv(env, "codex"), cwd = fs.mkdtempSync(path.join(os.tmpdir(), "bbtrading-models-"));
+    try {
+      const args = ["app-server", "--listen", "stdio://", "--forced-login-method", "chatgpt", "--log-dir", cwd,
+        ...CODEX_DISABLED_FEATURES.flatMap(feature => ["--disable", feature]), "--disable", "code_mode_host", "-c", 'model_provider="openai"', "-c", "analytics.enabled=false"];
+      return await readCodexModelCatalog(executableInvocation(bin, args, runEnv), runEnv, cwd);
+    } finally { fs.rmSync(cwd, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 }); }
+  })().finally(() => { pendingCodexModels = null; });
+  return pendingCodexModels;
+}
+
 /**
- * Codex 自带的工具开关。0.160.0 实测：关掉这些之后模型只剩产品 MCP、一个因 code-mode host
- * 关闭而必然失败的 exec 入口，以及 exec 模式下不可用的提问工具。这只是第一道门；
- * 真正的兜底是下面的事件白名单 —— 出现任何白名单外的动作就杀掉整棵进程树。
+ * 关闭内建能力；受控 MCP 的 Code Mode 另排除内建命名空间，不能仅依赖事后事件检查。
+ * 无产品工具时关闭 host；有产品工具时只允许受控 MCP 白名单进入编排环境，并禁止 host 降级。
  */
 const CODEX_DISABLED_FEATURES = [
-  "shell_tool", "unified_exec", "js_repl", "code_mode_host", "apps", "plugins", "memories", "hooks",
+  "shell_tool", "unified_exec", "js_repl", "apps", "plugins", "memories", "hooks",
   "multi_agent", "multi_agent_v2", "browser_use", "browser_use_external", "computer_use", "in_app_browser",
   "image_generation", "view_image", "tool_suggest", "skill_mcp_dependency_install", "standalone_web_search",
   "worktrees", "goals", "sleep_tool", "undo", "default_mode_request_user_input", "request_permissions_tool",
@@ -1218,6 +1304,7 @@ export function codexArgs(systemPrompt: string, cwd: string, options: {
   imageFiles?: string[];
 } = {}): string[] {
   const mcp = options.controlledMcp;
+  const orchestration = Boolean(mcp?.allowedTools.length);
   if (mcp && !MCP_SERVER_NAME_RE.test(mcp.serverName)) throw new LocalAgentError("agent_bad_mcp", "受控工具服务名不合法");
   const args = [
     "exec", ...(options.model ? ["--model", options.model] : []), "-", "--json", "--color", "never", "--skip-git-repo-check", "--ephemeral",
@@ -1225,8 +1312,9 @@ export function codexArgs(systemPrompt: string, cwd: string, options: {
     ...CODEX_DISABLED_FEATURES.flatMap((feature) => ["--disable", feature]),
     // 不关这一项，collaboration.spawn_agent 等派生子代理的工具仍会出现在工具表里。
     "-c", "agents.enabled=false",
-    // 该模型强制 code mode；产品 MCP 必须列成 direct-only，否则会被藏到（已关闭的）exec 入口后面。
-    "-c", `features.code_mode={enabled=false,direct_only_tool_namespaces=${tomlArray(mcp ? [`mcp__${mcp.serverName}`] : [])}}`,
+    // 部分模型强制 exec 编排；从其嵌套工具表排除内建能力，只保留下面显式配置的产品 MCP。
+    "-c", `features.code_mode={enabled=${orchestration},direct_only_tool_namespaces=[],excluded_tool_namespaces=["functions","clock","collaboration"]}`,
+    ...(orchestration ? ["-c", "features.code_mode_host={enabled=true,disable_in_process_fallback=true}"] : ["--disable", "code_mode_host"]),
     "-c", "skills.include_instructions=false", "-c", "skills.bundled.enabled=false",
     "-c", "tools.experimental_request_user_input.enabled=false",
     "-c", 'approval_policy="never"', "-c", 'web_search="disabled"',
@@ -1255,7 +1343,7 @@ export function codexArgs(systemPrompt: string, cwd: string, options: {
 }
 
 /** exec `--json` 里允许出现的条目类型。命令执行、改文件、联网搜索、子代理等一律不在其中。 */
-const CODEX_ALLOWED_ITEMS = new Set(["agent_message", "reasoning", "mcp_tool_call", "todo_list", "error"]);
+const CODEX_ALLOWED_ITEMS = new Set(["agent_message", "reasoning", "mcp_tool_call", "tool_call", "function_call_output", "todo_list", "error"]);
 
 const textOf = (value: unknown): string | null => {
   if (typeof value === "string") return value;
@@ -1278,6 +1366,16 @@ export class CodexEventStream {
   #completed = false;
   #failure: string | null = null;
   readonly #errors: string[] = [];
+  #policy?: LocalAgentError["policy"];
+
+  policyDetail(): LocalAgentError["policy"] { return this.#policy; }
+
+  #blocked(message: string, event: string, reason: "event" | "tool" | "limit", tool?: unknown): string {
+    // Only event kind and a fixed built-in tool category; never arguments, outputs, paths or arbitrary tool names.
+    this.#policy = { event: ["tool_call", "function_call_output", "mcp_tool_call", "command_execution", "file_change", "web_search", "collab_tool_call", "hook_prompt", "sub_agent_activity"].includes(event) ? event : "unknown",
+      reason, tool: typeof tool === "string" && ["exec", "functions.exec", "web_search", "spawn_agent", "update_plan"].includes(tool) ? tool : "other" };
+    return message;
+  }
 
   constructor(controlledMcp?: RunLocalAgentOptions["controlledMcp"]) {
     this.#server = controlledMcp?.serverName ?? null;
@@ -1306,15 +1404,28 @@ export class CodexEventStream {
 
   #item(phase: string, raw: unknown): string | null {
     if (!raw || typeof raw !== "object") return null;
-    const item = raw as { id?: unknown; type?: unknown; text?: unknown; server?: unknown; tool?: unknown };
+    const item = raw as { id?: unknown; type?: unknown; text?: unknown; server?: unknown; tool?: unknown; name?: unknown };
     const type = typeof item.type === "string" ? item.type : "";
-    if (!CODEX_ALLOWED_ITEMS.has(type)) return `Codex 尝试了产品未开放的动作（${type.slice(0, 40) || "未知"}），已终止`;
-    if (type === "mcp_tool_call") {
-      if (!this.#server || item.server !== this.#server || !this.#tools?.has(String(item.tool ?? ""))) {
-        return "Codex 调用了未授权的工具，已终止";
+    if (!CODEX_ALLOWED_ITEMS.has(type)) return this.#blocked(`Codex 尝试了产品未开放的动作（${type.slice(0, 40) || "未知"}），已终止`, type, "event");
+    if (type === "tool_call" || type === "function_call_output") {
+      const name = type === "tool_call" ? item.tool : item.name;
+      const prefix = `mcp__${this.#server}__`;
+      // exec/wait orchestrate only the isolated Code Mode host configured above; they are not shell tools.
+      // Nested MCP calls still require the exact server and allowlisted product tool.
+      const orchestration = (name === "exec" || name === "wait") && Boolean(this.#server && this.#tools?.size);
+      if (!orchestration && (!this.#server || typeof name !== "string" || !name.startsWith(prefix) || !this.#tools?.has(name.slice(prefix.length)))) {
+        return this.#blocked("Codex 调用了未授权的工具，已终止", type, "tool", name);
       }
+    }
+    if (type === "mcp_tool_call") {
+      const name = String(item.tool ?? ""), prefix = `mcp__${this.#server}__`;
+      if (!this.#server || item.server !== this.#server || !this.#tools?.has(name.startsWith(prefix) ? name.slice(prefix.length) : name)) {
+        return this.#blocked("Codex 调用了未授权的工具，已终止", type, "tool", item.tool);
+      }
+    }
+    if (type === "mcp_tool_call" || type === "tool_call") {
       this.#toolCalls.add(typeof item.id === "string" ? item.id : `#${this.#toolCalls.size}`);
-      if (this.#toolCalls.size > this.#maxToolCalls) return `Codex 本轮工具调用超过 ${this.#maxToolCalls} 次，已终止`;
+      if (this.#toolCalls.size > this.#maxToolCalls) return this.#blocked(`Codex 本轮工具调用超过 ${this.#maxToolCalls} 次，已终止`, type, "limit");
     }
     if (type === "agent_message" && phase === "item.completed" && typeof item.text === "string") this.#message = item.text;
     return null;
@@ -1772,7 +1883,7 @@ export async function runLocalAgent(
         pendingLine = lines.pop() ?? "";
         for (const line of lines) {
           const violation = codexStream.push(line);
-          if (violation) return terminate(new LocalAgentError("agent_policy_violation", violation));
+          if (violation) return terminate(new LocalAgentError("agent_policy_violation", violation, codexStream.policyDetail()));
         }
         if (pendingLine.length > maxCodexLine) terminate(new LocalAgentError("agent_output_too_large", `${label} 输出超出上限，已终止`));
         return;
@@ -1802,7 +1913,7 @@ export async function runLocalAgent(
       settleOwnedProcessGroup(child.pid).then(() => {
         if (terminationError) return finish(() => reject(terminationError!));
         const lastViolation = codexStream && pendingLine ? codexStream.push(pendingLine) : null;
-        if (lastViolation) return finish(() => reject(new LocalAgentError("agent_policy_violation", lastViolation)));
+        if (lastViolation) return finish(() => reject(new LocalAgentError("agent_policy_violation", lastViolation, codexStream?.policyDetail())));
         // Codex 的 stdout 是整段工具往来；分类只看它的终止原因，免得把研究正文里的 “401” 误判成掉登录。
         const diagnostics = codexStream ? codexStream.diagnostics() : stdout;
         if (code !== 0) return finish(() => reject(failureMessage(agent, diagnostics, stderr, code, loginHint)));

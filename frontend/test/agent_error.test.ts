@@ -4,6 +4,11 @@ import test from "node:test";
 import { DirectTransportError, publicApiFailure } from "../../backend/src/engines/direct_transport.ts";
 import { ApiError, backend, friendlyAgentError } from "../src/verticals/finance/lib/backend.ts";
 
+test("工具边界拦截保留受控原因，不改写为连接失败", () => {
+  const error = new ApiError("本轮工具调用未通过程序的权限边界检查，已停止。这不是连接或登录失败。", 400, "agent_policy_violation");
+  assert.equal(friendlyAgentError(error), error.message);
+});
+
 test("未接入 AI 仍可调用确定性工具，并传递取消信号", async () => {
   const oldFetch = globalThis.fetch;
   const oldStorage = Object.getOwnPropertyDescriptor(globalThis, "localStorage");

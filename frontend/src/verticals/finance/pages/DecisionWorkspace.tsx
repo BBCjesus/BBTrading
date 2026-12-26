@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState, type ClipboardEvent, type CSSProperties } from "react";
+import { useMarketEnhancement } from "@/hooks/useMarketEnhancement";
+import { isEnhancedSymbol } from "@/lib/marketAccess";
+import { useEffect, useMemo, useRef, useState, type ClipboardEvent, type CSSProperties } from "react";
 import { Link } from "react-router-dom";
 import { Archive, ChevronDown, ChevronRight, Plus, Trash2 } from "lucide-react";
 import { defaultUrlTransform, type Components } from "react-markdown";
@@ -13,20 +15,18 @@ import { PanelBottom } from "@/components/PanelBottom";
 import { PanelDivider } from "@/components/PanelDivider";
 import { request, type Item, type Plot } from "@/components/MarketBoard";
 import { DecisionMarkets } from "@/components/DecisionMarkets";
-import { EventHorizonPanel } from "@/components/EventHorizonPanel";
-import { DecisionCalendar } from "@/components/DecisionCalendar";
-import { mergeCalendarEvents, parseCalendarAnswer, type CalendarDraft } from "@/lib/calendarImport";
-import { readReflectionTexts, ReflectionDiscipline, type ReflectionTexts } from "@/components/ReflectionDiscipline";
-import { compactMarkdownPreviewClassName, MarkdownEditor } from "@/components/MarkdownEditor";
+import { compactMarkdownPreviewClassName } from "@/components/MarkdownEditor";
+import { ParagraphMarkdownEditor } from "@/components/ParagraphMarkdownEditor";
 import { PositionPlans } from "@/components/PositionPlans";
 import { decisionAiContext, decisionAiContextSummary, resolveInvestmentAiMode, sendInvestmentAi, type AiModeChoice } from "@/lib/investmentAi";
 import { storageGet, storageSet } from "@/lib/storage";
-import { decisionAreaTitle, deleteDecision, listDecisions, newDecision, openDecisions, saveDecision, withCapturedExcerpt, type Decision, type DecisionAiContextSelection } from "@/lib/decisionWorkspace";
+import { decisionAreaTitle, deleteDecision, listDecisions, newDecision, openDecisions, saveDecision, type Decision, type DecisionAiContextSelection } from "@/lib/decisionWorkspace";
 
 const button = "rounded border border-border px-3 py-1.5 text-sm hover:border-primary disabled:opacity-50";
 const field = "rounded border border-border bg-background px-3 py-2 text-sm outline-none focus:border-primary";
 const imageType = /^image\/(png|jpeg|webp|gif)$/;
 const localImage = /^attachment:([a-f0-9-]{36})$/;
+const noteUrlTransform = (url: string, key: string) => key === "src" ? (localImage.test(url) ? url : "") : defaultUrlTransform(url);
 const activeDecisionKey = "bb-investment-workspace:active-decision";
 
 type QuestionRecord = { id: string; messageIndex: number; question: string; answer: string; createdAt?: number; executionMode?: "direct" | "agent"; pending: boolean };
@@ -92,7 +92,7 @@ function NoteArea({ decision, update }: {
     }));
     setClipboardStatus("已将文字追加到笔记末尾");
   }
-  const components: Components = { ...noRemoteImages,
+  const components = useMemo<Components>(() => ({ ...noRemoteImages,
     img: ({ src, alt }) => {
       const id = typeof src === "string" ? localImage.exec(src)?.[1] : undefined;
       const image = id ? decision.images[id] : undefined;
@@ -100,7 +100,7 @@ function NoteArea({ decision, update }: {
         ? <img src={image} alt={alt || "已贴入图片"} className="my-2 max-h-[32rem] max-w-full rounded object-contain" />
         : <span className="text-muted-foreground">[图片未加载：{alt || "图片"}]</span>;
     },
-  };
+  }), [decision.images]);
 
   async function paste(event: ClipboardEvent<HTMLTextAreaElement>, setDraft: (value: string) => void) {
     const files = [...event.clipboardData.files].filter(file => file.type.startsWith("image/"));
@@ -136,11 +136,11 @@ function NoteArea({ decision, update }: {
         <button type="button" disabled={!value.trim()} className={button} onClick={() => void copyNote()}>复制笔记</button>
       </div>
     </header>
-    <MarkdownEditor label={title + " Markdown"} value={value}
+    <ParagraphMarkdownEditor label={title + " Markdown"} value={value}
       onChange={text => update(current => ({ ...current, notes: { ...current.notes, decision: text } }))}
       onPaste={(event, setDraft) => void paste(event, setDraft)} onPreviewPaste={pastePreview} components={components}
       previewClassName={compactMarkdownPreviewClassName}
-      urlTransform={(url, key) => key === "src" ? (localImage.test(url) ? url : "") : defaultUrlTransform(url)} />
+      urlTransform={noteUrlTransform} />
     {imageError && <p className="px-3 pb-2 text-xs text-destructive" role="alert">{imageError}</p>}
     {clipboardStatus && <p className="px-3 pb-2 text-xs text-muted-foreground" role="status">{clipboardStatus}</p>}
   </section>;
@@ -178,16 +178,14 @@ function DecisionPanels({ decision, update }: {
   </div>;
 }
 
-function DecisionAi({ decision, reflectionTexts, initialHeight, initialMessages, onResize, onMessagesChange, onContextSelectionChange, onModeChoiceChange, onCalendarImport }: {
+function DecisionAi({ decision, initialHeight, initialMessages, onResize, onMessagesChange, onContextSelectionChange, onModeChoiceChange }: {
   decision: Decision;
-  reflectionTexts: ReflectionTexts;
   initialHeight?: number;
   initialMessages: AiMsg[];
   onResize: (height: number) => void;
   onMessagesChange: (messages: AiMsg[]) => void;
   onContextSelectionChange: (selection?: DecisionAiContextSelection) => void;
   onModeChoiceChange: (choice: AiModeChoice) => void;
-  onCalendarImport: (events: CalendarDraft[]) => { added: number; skipped: number };
 }) {
   const panel = useRef<HTMLDivElement>(null);
   const messages = useRef<HTMLDivElement>(null);
@@ -195,23 +193,19 @@ function DecisionAi({ decision, reflectionTexts, initialHeight, initialMessages,
   onMessagesChangeRef.current = onMessagesChange;
   const [height, setHeight] = useState(initialHeight);
   const [activeQuestionId, setActiveQuestionId] = useState("");
-  const [calendarPreview, setCalendarPreview] = useState<{ events: CalendarDraft[]; error: string }>();
-  const [calendarStatus, setCalendarStatus] = useState("");
   const runtime = useAiRuntime(INVESTMENT_LLM_KEY);
   const selection = decision.aiContextSelection ?? {};
-  const context = decisionAiContext(decision, selection, reflectionTexts);
+  const context = decisionAiContext(decision, selection);
   const contextSummary = decisionAiContextSummary(decision, selection);
   const symbols = [...new Set([decision.positionMarket?.symbol, ...(decision.markets ?? []).map(market => market.symbol)]
     .filter((symbol): symbol is string => Boolean(symbol)))];
   const excludedSymbols = selection.excludedSymbols ?? [];
-  const excludedBranches = selection.excludedEventBranches ?? [];
   const selectedByDefault = (value: boolean | undefined) => value !== false;
   const toggleExcluded = (excluded: string[], id: string, checked: boolean) =>
     checked ? excluded.filter(item => item !== id) : [...new Set([...excluded, id])];
   const chat = useInvestmentChat(decision.id, args => sendInvestmentAi(args, context), initialMessages);
   const records = questionRecords(chat.msgs);
   const activeRecord = records.find(record => record.id === activeQuestionId) ?? records.at(-1);
-  useEffect(() => { setCalendarPreview(undefined); setCalendarStatus(""); }, [activeRecord?.id, activeRecord?.answer]);
   function removeRecord(record: QuestionRecord) {
     if (chat.loading || record.pending) return;
     const next = records.filter(item => item.id !== record.id);
@@ -248,6 +242,7 @@ function DecisionAi({ decision, reflectionTexts, initialHeight, initialMessages,
         <h2 className="min-w-0 truncate text-sm font-semibold" title={title}>{title}</h2>
         <Link to="/settings/ai?type=investment" className="text-xs text-primary hover:underline">配置投研 AI</Link>
       </header>
+      <p className="shrink-0 border-b border-border/60 px-3 py-2 text-xs text-muted-foreground">用于资料查询、研究分析与历史复盘；不提供针对个人的买卖点、仓位或杠杆指令。</p>
       <details className="group shrink-0 border-b border-border/60 px-3 py-1.5 text-[11px] text-muted-foreground">
         <summary className="cursor-pointer truncate" aria-label="查看本轮随问题发送的当前决策卡上下文">
           每轮附带当前决策卡：{contextSummary}；持仓为卡片记录，非券商实时账户
@@ -260,13 +255,6 @@ function DecisionAi({ decision, reflectionTexts, initialHeight, initialMessages,
               onChange={event => onContextSelectionChange({ ...selection, includeDecisionNote: event.currentTarget.checked })} />操作图表</label>
         <label className="inline-flex items-center gap-1.5"><input type="checkbox" className="accent-blue-500" checked={Boolean(selection.includeChartDrawings)}
               onChange={event => onContextSelectionChange({ ...selection, includeChartDrawings: event.currentTarget.checked })} />行情标注</label>
-        <label className="inline-flex items-center gap-1.5"><input type="checkbox" className="accent-blue-500" checked={Boolean(selection.includeEventHorizon)}
-              disabled={!decision.eventHorizon?.topic.trim()}
-              onChange={event => onContextSelectionChange({ ...selection, includeEventHorizon: event.currentTarget.checked })} />事件视界</label>
-        <label className="inline-flex items-center gap-1.5"><input type="checkbox" className="accent-blue-500" checked={Boolean(selection.includeReflection)}
-              onChange={event => onContextSelectionChange({ ...selection, includeReflection: event.currentTarget.checked })} />感悟</label>
-        <label className="inline-flex items-center gap-1.5"><input type="checkbox" className="accent-blue-500" checked={Boolean(selection.includeDiscipline)}
-              onChange={event => onContextSelectionChange({ ...selection, includeDiscipline: event.currentTarget.checked })} />纪律</label>
             <button type="button" className="ml-auto text-primary hover:underline"
               onClick={() => onContextSelectionChange(undefined)}>恢复默认</button>
           </div>
@@ -278,13 +266,7 @@ function DecisionAi({ decision, reflectionTexts, initialHeight, initialMessages,
                 onChange={event => onContextSelectionChange({ ...selection, excludedSymbols: toggleExcluded(excludedSymbols, symbol, event.currentTarget.checked) })} />{symbol}
             </label>)}
           </fieldset>}
-          {selection.includeEventHorizon && decision.eventHorizon?.branches.length ? <fieldset className="flex flex-wrap gap-x-4 gap-y-2 border-t border-border/50 pt-2">
-            <legend className="px-1">事件视界分支</legend>
-            {decision.eventHorizon.branches.map(branch => <label key={branch.id} className="inline-flex items-center gap-1.5">
-              <input type="checkbox" className="accent-blue-500" checked={!excludedBranches.includes(branch.id)}
-                onChange={event => onContextSelectionChange({ ...selection, excludedEventBranches: toggleExcluded(excludedBranches, branch.id, event.currentTarget.checked) })} />{branch.name}
-            </label>)}
-          </fieldset> : null}
+
         </div>
         <pre className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap break-words rounded bg-muted/20 p-2 font-sans">{context}</pre>
       </details>
@@ -319,31 +301,8 @@ function DecisionAi({ decision, reflectionTexts, initialHeight, initialMessages,
             { role: "user", content: activeRecord.question, createdAt: activeRecord.createdAt, executionMode: activeRecord.executionMode },
             ...(activeRecord.answer || activeRecord.pending ? [{ role: "assistant" as const, content: activeRecord.answer, partial: activeRecord.pending }] : []),
           ] : []}
-          loading={Boolean(chat.loading && activeRecord?.pending)} err={chat.err} info={chat.info} />}
+          loading={Boolean(chat.loading && activeRecord?.pending)} waitingStartedAt={activeRecord?.createdAt} err={chat.err} info={chat.info} />}
       </div>
-      {activeRecord?.answer && !activeRecord.pending && !chat.loading && <div className="shrink-0 border-t border-border px-3 py-2">
-        <button type="button" className={button} onClick={() => {
-          setCalendarPreview(parseCalendarAnswer(activeRecord.answer)); setCalendarStatus("");
-        }}>预览回答中的日历</button>
-        {calendarPreview && <div className="mt-2 max-h-52 overflow-auto text-sm">
-          {calendarPreview.error ? <p role="alert">{calendarPreview.error}</p> : <>
-            <p className="text-xs text-muted-foreground">将加入当前决策卡；同日同名事件跳过，已有备注保留。</p>
-            <ul className="my-2 space-y-1">{calendarPreview.events.map((event, index) => <li key={index}>
-              {event.date} {event.time || "时间待确认"} · {event.title} · {{ highest: "最高", high: "高", medium: "中", low: "低" }[event.priority]}
-            </li>)}</ul>
-            <button type="button" className={button} onClick={() => {
-              try {
-                const result = onCalendarImport(calendarPreview.events);
-                setCalendarStatus(`新增 ${result.added} 项，跳过重复 ${result.skipped} 项；已定位到日历并开启跨月显示。`);
-                setCalendarPreview(undefined);
-              } catch {
-                setCalendarStatus("未能加入日历，请刷新后重试；预览仍保留。");
-              }
-            }}>加入日历（{calendarPreview.events.length} 项）</button>
-          </>}
-        </div>}
-        {calendarStatus && <p role="status" className="mt-2 text-xs text-muted-foreground">{calendarStatus}</p>}
-      </div>}
       <div className="shrink-0">
         <AiComposer placeholder={runtime.status === "ok" ? "输入问题，回车发送" : "请先接入投研 AI"}
           disabled={runtime.status !== "ok" || chat.loading} onSend={sendQuestion} onStop={chat.loading ? chat.abort : undefined} />
@@ -354,6 +313,7 @@ function DecisionAi({ decision, reflectionTexts, initialHeight, initialMessages,
 }
 
 export function DecisionWorkspace() {
+  const enhanced = useMarketEnhancement();
   const database = useRef<IDBDatabase | null>(null);
   const current = useRef<Decision[]>([]);
   const pending = useRef(new Map<string, Decision>());
@@ -363,12 +323,10 @@ export function DecisionWorkspace() {
   const [capturingId, setCapturingId] = useState("");
   const [snapshotError, setSnapshotError] = useState("");
   const [dropTarget, setDropTarget] = useState<string | null>(null);
-  const [reflectionTexts, setReflectionTexts] = useState<ReflectionTexts>(readReflectionTexts);
   const [active, setActive] = useState("");
   const [ready, setReady] = useState(false);
   const [saveState, setSaveState] = useState<"saved" | "saving" | "error">("saved");
   const [loadError, setLoadError] = useState(false);
-  const [calendarReveal, setCalendarReveal] = useState<{ date: string; request: number; decisionId: string }>();
 
   useEffect(() => {
     let disposed = false;
@@ -439,7 +397,7 @@ export function DecisionWorkspace() {
     const decision = current.current.find(item => item.id === active);
     if (!db || !decision) return;
     const name = decision.title.trim() || "未命名决策";
-    if (!window.confirm("确定删除「" + name + "」？其中的行情标注、事件视界和 AI 对话也会一起删除，且无法恢复。")) return;
+    if (!window.confirm("确定删除「" + name + "」？其中的行情标注、AI 对话及旧版保留内容也会一起删除，且无法恢复。")) return;
     const oldIndex = current.current.findIndex(item => item.id === decision.id);
     try {
       await deleteDecision(db, decision.id);
@@ -473,6 +431,9 @@ export function DecisionWorkspace() {
     try {
       const controller = new AbortController();
       const markets = decision.markets ?? [];
+      if (!enhanced && [...markets.map(item=>item.symbol), decision.positionMarket?.symbol ?? ""].some(symbol=>isEnhancedSymbol(symbol))) {
+        throw new Error("此卡含增强标的；请先在行情页管理标的中开启增强，再冻结行情。现有卡片和记录未改变。");
+      }
       const symbols = [...new Set([...markets.map(item => item.symbol), ...(decision.positionMarket ? [decision.positionMarket.symbol] : [])])];
       const [quotes, ...plots] = await Promise.all([
         symbols.length ? request<{ items: Item[] }>({ mode: "watch", symbols: JSON.stringify(symbols) }, controller.signal) : Promise.resolve({ items: [] }),
@@ -591,33 +552,7 @@ export function DecisionWorkspace() {
         </p>}
         <DecisionPanels decision={decision} update={change => update(decision.id, change)} />
         <PositionPlans key={decision.id} decision={decision} update={change => update(decision.id, change)} />
-        <EventHorizonPanel value={decision.eventHorizon} initialHeight={decision.eventHorizonPanelHeight}
-          initialMapWidth={decision.eventHorizonMapWidth}
-          contentHeights={decision.eventHorizonContentHeights}
-          onContentResize={(node, height) => update(decision.id, item => ({
-            ...item, eventHorizonContentHeights: { ...item.eventHorizonContentHeights, [node]: height },
-          }))}
-          onMapResize={eventHorizonMapWidth => update(decision.id, item => ({ ...item, eventHorizonMapWidth }))}
-          onResize={eventHorizonPanelHeight => update(decision.id, item => ({ ...item, eventHorizonPanelHeight }))}
-          update={change => update(decision.id, item => ({ ...item, eventHorizon: change(item.eventHorizon) }))} />
-        <DecisionCalendar events={decision.calendarEvents ?? []} reveal={calendarReveal?.decisionId === decision.id ? calendarReveal : undefined}
-          onCapture={async (id, branchId, parentId, excerpt) => {
-            const saved = await update(id, item => withCapturedExcerpt(item, branchId, parentId, excerpt));
-            if (!saved) throw new Error("保存失败，请重试。");
-          }}
-          onChange={calendarEvents => update(decision.id, item => ({ ...item, calendarEvents }))} />
-        <ReflectionDiscipline onTextChange={setReflectionTexts} />
-        <DecisionAi decision={decision} reflectionTexts={reflectionTexts} initialHeight={decision.aiPanelHeight} initialMessages={decision.aiMessages ?? []}
-          onCalendarImport={drafts => {
-            const before = current.current.find(item => item.id === decision.id);
-            if (!before || !database.current) throw new Error("决策卡未就绪");
-            const existing = before.calendarEvents ?? [];
-            const merged = mergeCalendarEvents(existing, drafts);
-            update(decision.id, item => ({ ...item, calendarEvents: merged }));
-            const date = drafts.map(item => item.date).sort()[0];
-            if (date) setCalendarReveal({ date, request: Date.now(), decisionId: decision.id });
-            return { added: merged.length - existing.length, skipped: drafts.length - (merged.length - existing.length) };
-          }}
+        <DecisionAi decision={decision} initialHeight={decision.aiPanelHeight} initialMessages={decision.aiMessages ?? []}
           onResize={aiPanelHeight => update(decision.id, item => ({ ...item, aiPanelHeight }))}
           onMessagesChange={aiMessages => update(decision.id, item => ({ ...item, aiMessages }))}
           onContextSelectionChange={aiContextSelection => update(decision.id, item => ({ ...item, aiContextSelection }))}

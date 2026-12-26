@@ -1,27 +1,26 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigation } from "react-router-dom";
-import { CandlestickChart, Menu, Microscope, Moon, Newspaper, Settings, Sun, Wallet, X } from "lucide-react";
+import { CandlestickChart, Menu, Microscope, Moon, Newspaper, Settings, Sun, X } from "lucide-react";
 import { useDarkMode } from "@/hooks/useDarkMode";
 import { cn } from "@/lib/utils";
-import { useInstanceFeatures } from "@/lib/instanceFeatures";
+import { storageGet, storageSet } from "@/lib/storage";
 
 const pages = [
   { to: "/", label: "行情", icon: CandlestickChart },
   { to: "/news", label: "资讯", icon: Newspaper },
   { to: "/investment", label: "投研", icon: Microscope },
-  { to: "/accounts", label: "账户", icon: Wallet },
 ];
 
 export function LiteLayout() {
   const { pathname } = useLocation();
   const navigation = useNavigation();
-  const features = useInstanceFeatures();
   const { dark, toggle } = useDarkMode();
   const sidebarRef = useRef<HTMLElement | null>(null);
   const menuRef = useRef<HTMLButtonElement | null>(null);
   const mainRef = useRef<HTMLElement | null>(null);
   const [mobile, setMobile] = useState(() => typeof window !== "undefined" && window.matchMedia("(max-width: 767px)").matches);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [bookmarkHint, setBookmarkHint] = useState(() => storageGet("bb-public-bookmark-hint:v1") !== "dismissed");
   const closeMobileNav = () => {
     setMobileOpen(false);
     // The opener is inert until React commits the closed state.
@@ -55,7 +54,7 @@ export function LiteLayout() {
     document.addEventListener("keydown", keyboard);
     return () => document.removeEventListener("keydown", keyboard);
   }, [mobile, mobileOpen]);
-  const title = pathname.startsWith("/settings/") ? "设置" : pathname.startsWith("/investment/") ? "投研" : pathname.startsWith("/news/") ? "资讯" : pages.find(page => page.to === pathname)?.label ?? "关于 BBTrading";
+  const title = pathname.startsWith("/settings") ? "设置" : pathname.startsWith("/investment/") ? "投研" : pathname.startsWith("/news/") ? "资讯" : pages.find(page => page.to === pathname)?.label ?? "关于 BBTrading";
 
   return <>
     <a className="workspace-skip" href="#workspace-main" onClick={event => {
@@ -79,7 +78,7 @@ export function LiteLayout() {
           {mobile && <button className="absolute right-2 top-2" aria-label="关闭导航" onClick={closeMobileNav}><X className="h-4 w-4" /></button>}
         </div>
         <nav aria-label="主导航" className="min-h-0 flex-1 space-y-1 overflow-y-auto px-2 py-2">
-          {pages.filter(page => page.to !== "/accounts" || features.personalAccounts).map(({ to, label, icon: Icon }) => <NavLink key={to} to={to} end={to !== "/settings"} aria-label={label}
+          {pages.map(({ to, label, icon: Icon }) => <NavLink key={to} to={to} end={to !== "/settings"} aria-label={label}
             onClick={() => {
               if (!mobile) return;
               setMobileOpen(false);
@@ -114,6 +113,10 @@ export function LiteLayout() {
         <main ref={mainRef} id="workspace-main" tabIndex={-1} className="min-h-0 flex-1 overflow-auto">
           <div className="workspace-content" aria-busy={navigation.state !== "idle"}>
             {navigation.state !== "idle" && <p role="status" className="mb-3 text-sm text-muted-foreground">正在打开页面…</p>}
+            {bookmarkHint && <aside aria-label="首次使用提示" className="mb-3 flex flex-wrap items-center gap-3 rounded border border-primary/30 bg-primary/5 px-3 py-2 text-sm">
+              <p className="flex-1">建议将本页加入浏览器收藏夹（Windows 按 Ctrl+D），方便下次访问。下次使用前，请先双击启动程序。</p>
+              <button type="button" className="shrink-0 text-primary" onClick={() => { storageSet("bb-public-bookmark-hint:v1", "dismissed"); setBookmarkHint(false); }}>知道了</button>
+            </aside>}
             <Outlet />
           </div>
         </main>

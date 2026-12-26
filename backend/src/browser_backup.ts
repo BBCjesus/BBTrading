@@ -5,7 +5,7 @@ import { atomicWrite } from "./fsutil.ts";
 import { safePath, type ServiceContext } from "./service.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const KEYS = /^(vr-ai-threads|vr-ai-chat:.+|vr-ai-epoch:.+|vr-ai-console-h|bb-news-ai-search-tabs:v1|bb-news-ai-search-active|vr\.portfolio\.cost_method|vr-holdings-order|vr-privacy|vr\.portfolio\.xray\.thresholds|bb-global-market-config:v1|vr-radar-title-translations-v1)$/;
+const KEYS = /^(bb-investment-workspace:reflection-discipline:v1|vr-ai-threads|vr-ai-chat:.+|vr-ai-epoch:.+|vr-ai-console-h|bb-news-ai-search-tabs:v1|bb-news-ai-search-active|vr\.portfolio\.cost_method|vr-holdings-order|vr-privacy|vr\.portfolio\.xray\.thresholds|bb-global-market-config:v1|bb-news-saved-v1|bb-market-enhancement:v1|bb-watch-color-mode|bb-chart-ma|bb-investment-workspace:active-decision|vr-theme|vra-theme|bb-market-collapsed-(?:A股|亚太|美股|商品宏观|币安合约|A股\/港股|海外)|vr-radar-title-translations-v1)$/;
 function record(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
 }

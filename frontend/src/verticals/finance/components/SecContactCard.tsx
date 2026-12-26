@@ -7,8 +7,7 @@ const INPUT = "w-full rounded-lg border border-border bg-background/60 px-3 py-2
 const BUTTON = "inline-flex items-center gap-1.5 rounded-md border border-border px-2.5 py-1 hover:bg-muted disabled:opacity-50";
 
 /**
- * 设置页「美股官方数据(选填)」:SEC 要求访问者留英文姓名和邮箱。
- * 填了:美股业绩日期改用 SEC 官方全文检索,AI 查美股也能用 SEC 的申报和财务数据;没填照旧用东财。
+ * AI 设置页的可选 SEC 联系标识，用于官方申报和财务资料访问，不控制行情。
  * 页面只看得到打码后的样子(录屏、截图不露全名和邮箱);环境变量指定的只读。
  */
 export function SecContactCard() {
@@ -36,10 +35,11 @@ export function SecContactCard() {
   const showInput = st && st.source !== "env" && (st.source === "none" || editing);
   return (
     <GlassCard>
-      <h3 className="mb-1 font-semibold">美股官方数据（选填）</h3>
+      <h3 className="mb-1 font-semibold">SEC 官方资料访问（选填）</h3>
       <p className="mb-3 text-xs text-muted-foreground">
-        美国证监会（SEC）要求访问者留下英文姓名和邮箱。填了以后，美股事件回看的业绩日期改用 SEC 官方数据（大银行这类也能取全），
-        AI 查美股时也能用上 SEC 的申报和财务数据；不填照旧用东财转载的申报。只存在这台电脑上，只发给 SEC。
+        用途：为投研查询美国证监会（SEC）的公司申报和财务资料提供访问联系标识，填写英文姓名和邮箱。
+        此设置不改变行情报价、涨跌幅、K线或行情来源，也不控制行情增强开关；仅查询基础行情和资讯时无需填写。
+        配置保存在本机，访问 SEC 时会随请求发送给 SEC；不是 API 密钥，也不能保证当前网络可访问 SEC。
       </p>
       {err && <p role="alert" className="mb-2 text-xs text-destructive">{err}</p>}
       {st?.source === "env" && (
