@@ -274,7 +274,7 @@ export type NewspaperModelSettings = {
   locked: boolean;
 };
 
-export type NewspaperGeneration = { id: string; edition: "hourly" | "daily" | "weekly"; state: "collecting" | "generating" | "completed" | "failed"; startedAt: number; issueId?: string; message: string };
+export type NewspaperGeneration = { id: string; edition: "hourly" | "daily" | "weekly"; state: "collecting" | "generating" | "completed" | "failed"; startedAt: number; issueId?: string; message: string; errorCode?: string };
 export type NewspaperPlanInfo = { plan: { enabled: boolean; hours: number; anchor: string }; perDay: number; nextTime: string; lastAttempt: string | null; previews: Record<"hourly" | "daily" | "weekly", { edition: "hourly" | "daily" | "weekly"; startTime: string; endTime: string }> };
 
 export const backend = {

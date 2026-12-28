@@ -2,7 +2,7 @@ import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 import { NewspaperDesk } from "../../src/verticals/finance/components/NewspaperDesk";
 import "../../src/index.css";
-const state = { posts: 0, generations: 0, plan: JSON.parse(sessionStorage.getItem("synthetic-paper-plan") ?? '{"enabled":false,"hours":6,"anchor":"06:00"}'), task: null as any, range: null as any };
+const state = { posts: 0, generations: 0, failNext: false, plan: JSON.parse(sessionStorage.getItem("synthetic-paper-plan") ?? '{"enabled":false,"hours":6,"anchor":"06:00"}'), task: null as any, range: null as any };
 (window as any).paperTest = state;
 window.fetch = async (input, options) => {
  const url=new URL(String(input),location.href),body=options?.body?JSON.parse(String(options.body)):null;
@@ -13,6 +13,7 @@ window.fetch = async (input, options) => {
  }
  if(url.pathname==='/api/newspaper')return Response.json({issues:[],manual:state.task,status:{state:'手动出刊'}});
  if(url.pathname==='/api/newspaper/generate') {
+  if(state.failNext){state.failNext=false;state.posts++;state.task={id:'synthetic-failure',edition:body.edition,state:'failed',startedAt:Date.now(),errorCode:'agent_timeout',message:'出刊模型等待超时，未保存新刊。'};return Response.json({started:true,existing:false,task:state.task});}
   state.posts++;const existing=JSON.stringify(body)===JSON.stringify(state.range);state.range=body;if(!existing)state.generations++;
   state.task={id:'synthetic-task',edition:body.edition,state:'completed',startedAt:Date.now(),message:'虚构验证：已完成，未调用模型'};
   return Response.json({started:!existing,existing,task:state.task});

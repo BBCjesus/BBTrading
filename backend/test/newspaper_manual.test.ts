@@ -6,6 +6,7 @@ import "../src/finance/register.ts";
 import { createApiServer } from "../src/api.ts";
 import { generateNewspaper, newspaperBusy, readNewspaper, newspaperEvidence } from "../src/finance/newspaper.ts";
 import type { newsData } from "../src/finance/news_hub.ts";
+import { LocalAgentError } from "../src/local_agent_runtime.ts";
 const repoRoot=path.resolve(import.meta.dirname,"../.."),root=path.join(repoRoot,".local/newspaper-manual-verification");fs.mkdirSync(root,{recursive:true});
 const now=Date.parse("2026-12-23T14:00:00+08:00");
 function fixture(configured=true){const dataRoot=fs.mkdtempSync(path.join(root,"case-"));if(configured){fs.mkdirSync(path.join(dataRoot,"newspaper"));fs.writeFileSync(path.join(dataRoot,"newspaper/model.json"),JSON.stringify({provider:"cli-codex",model:"gpt-6.1-sol"}));}return {repoRoot,dataRoot};}
@@ -13,6 +14,19 @@ const item={id:"synthetic-source",title:"虚构新闻",body:"虚构验证资料"
 const loadNews:typeof newsData=async()=>({items:[item],sources:[{source:"虚构来源",ok:true}],note:"synthetic",fetched_at:now});
 const content=(ids=[item.id])=>JSON.stringify({stories:[{ids,title:"虚构标题",facts:"虚构事实",reading:"虚构解读",market:null}],summary:"虚构总结",followup:"待核实"});
 async function done(ctx:ReturnType<typeof fixture>){for(let i=0;i<150;i++){const value=readNewspaper(ctx);if(value.manual?.state==="completed"||value.manual?.state==="failed")return value;await new Promise(resolve=>setTimeout(resolve,10));}throw Error("Synthetic generation timed out");}
+
+test("复杂出刊保留十分钟等待窗口，超时、额度及权限失败分别提示且不泄露内部详情",async()=>{
+ const ok=fixture();let timeout=0;
+ generateNewspaper(ok,'hourly',{now,loadNews,write:async(_system,_user,limit)=>{timeout=limit;return content();}});
+ assert.equal((await done(ok)).manual?.state,'completed');assert.equal(timeout,600_000);
+ for(const [code,hint] of [['agent_timeout','超时'],['agent_quota','额度'],['agent_not_authenticated','登录'],['agent_policy_violation','权限边界']]){
+  const ctx=fixture();let calls=0;
+  generateNewspaper(ctx,'hourly',{now,loadNews,write:async()=>{calls++;throw new LocalAgentError(code,'SYNTHETIC_PRIVATE_DETAIL');}});
+  const result=await done(ctx);assert.equal(result.manual?.state,'failed');
+  assert.equal(result.manual?.errorCode,code);assert.match(result.manual!.message,new RegExp(hint));
+  assert.doesNotMatch(JSON.stringify(result.manual),/SYNTHETIC_PRIVATE_DETAIL/);assert.equal(result.issues.length,0);assert.equal(calls,1);assert.equal(newspaperBusy(ctx),false);
+ }
+});
 
 test("自定义范围去重并记录实际生成信息，旧期次同范围直接查看不重复消耗",async()=>{
  const ctx=fixture();let calls=0;const deps={now,loadNews,write:async()=>{calls++;return content();},range:{start:'2026-12-23T10:00:00+08:00',end:'2026-12-23T12:00:00+08:00'}};

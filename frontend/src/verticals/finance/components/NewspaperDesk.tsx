@@ -139,7 +139,9 @@ export function NewspaperDesk() {
     </div>
     {(!configured||manual||(generationError&&!choosingRange))&&<div className="space-y-2 px-4 py-2 text-xs text-muted-foreground">
       {!configured && <p>请先配置并保存出刊 AI，不会自动使用投研 AI。</p>}
-      {manual && <p role={manual.state === "failed" ? "alert" : "status"}>{manual.message}</p>}
+      {manual && <p role={manual.state === "failed" ? "alert" : "status"} className={manual.state === "failed" ? "rounded border border-destructive/40 bg-destructive/5 p-2 text-destructive" : ""}>
+        {manual.message}{manual.errorCode && <span className="ml-2">（错误类别：{manual.errorCode}）</span>}
+      </p>}
       {generationError && !choosingRange && <p role="alert">{generationError}</p>}
       {manual?.state === "completed" && manual.issueId && <button type="button" className="text-primary" onClick={() => openEdition(manual.edition, manual.issueId)}>查看本期</button>}
     </div>}
