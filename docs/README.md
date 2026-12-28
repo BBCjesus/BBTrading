@@ -1,5 +1,7 @@
 # BBTrading 维护文档入口
 
+Docker 自托管候选文档：[安装](DOCKER_QUICKSTART.md) → [AI 登录](DOCKER_AI_LOGIN.md) → [网络与反代](DOCKER_NETWORK.md) → [维护恢复](DOCKER_MAINTENANCE.md) → [架构](DOCKER_ARCHITECTURE.md)。仅 Linux x64，当前没有镜像构建、容器运行或真实订阅验收证据。
+
 更新：2026-11-28。本文档随源码迁移；本机数据、配置、环境与报告不会随 Git clone 自动恢复。
 
 ## 阅读顺序

@@ -17,7 +17,7 @@ import { instanceFeatures } from "./instance_features.ts";
 import { boardData } from "./finance/market_board.ts";
 import {NEWS_RECEIVING_PAUSED,newsData,newsWatch} from "./finance/news_hub.ts";
 import { readNewsArchive, startNewsArchive } from "./finance/news_archive.ts";
-import { readNewspaper, readNewspaperBriefs, readNewspaperModel, saveNewspaperModel, generateNewspaper, newspaperBusy, NewspaperError } from "./finance/newspaper.ts";
+import { readNewspaper, readNewspaperBriefs, readNewspaperModel, saveNewspaperModel, generateNewspaper, newspaperBusy, NewspaperError, newspaperModelLocked } from "./finance/newspaper.ts";
 import { readNewspaperPlan, saveNewspaperPlan, startNewspaperPlan, PublicationPlanError } from "./finance/newspaper_plan.ts";
 import {cachedJin10,jin10Kind,refreshJin10} from "./finance/jin10.ts";
 import { productVersion } from "./version.ts";
@@ -257,7 +257,7 @@ export function createApiServer(ctx: ServiceContext, opts: { token: string; cook
       if (url.pathname === "/newspaper/model") {
         if (req.method === "GET") return send(res, 200, readNewspaperModel(ctx));
         if (req.method === "POST") {
-          if (process.env.BBTRADING_REMOTE === "1" || process.env.BBTRADING_LAN === "1") {
+          if (newspaperModelLocked()) {
             return send(res, 403, { error: "remote_forbidden", message: "请在仅本机访问模式下修改出刊模型。" });
           }
           return await withRequestAbort(req, res, async signal => {
