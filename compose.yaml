@@ -1,0 +1,46 @@
+services:
+  app:
+    image: bbtrading-bb:docker-local
+    platform: linux/amd64
+    build:
+      context: .
+      target: ${BBTRADING_IMAGE_TARGET:-subscriptions}
+      args:
+        CODEX_VERSION: ${CODEX_VERSION:-0.180.0}
+        CLAUDE_VERSION: ${CLAUDE_VERSION:-2.1.318}
+        CODEBUDDY_VERSION: ${CODEBUDDY_VERSION:-2.161.0}
+    init: true
+    user: "1000:1000"
+    ports:
+      - "${BBTRADING_BIND_ADDRESS:-127.0.0.1}:${BBTRADING_PORT:-45931}:8080"
+    environment:
+      BBTRADING_PUBLIC_URL: ${BBTRADING_PUBLIC_URL:-}
+      BBTRADING_TRUSTED_PROXIES: ${BBTRADING_TRUSTED_PROXIES:-}
+    volumes:
+      - business:/state/data
+      - config:/state/config
+      - agents:/state/agents
+    read_only: true
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,mode=1777,size=512m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 15s
+    healthcheck:
+      test: ["CMD", "node", "backend/src/container.ts", "health"]
+      interval: 30s
+      timeout: 5s
+      start_period: 45s
+      retries: 3
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  business:
+  config:
+  agents:

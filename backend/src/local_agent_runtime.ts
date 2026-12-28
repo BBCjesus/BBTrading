@@ -742,8 +742,15 @@ export function localSubscriptionEnv(base: NodeJS.ProcessEnv, agent: LocalAgentI
   // 不在白名单里：exec 模式认 CODEX_API_KEY，漏进来就会静默改成按 API 计费。
   if (agent === "codex") keys.push("CODEX_HOME");
   const allowed = new Set(keys);
-  return Object.fromEntries(Object.entries(base).filter(([key, value]) => value !== undefined &&
+  const result = Object.fromEntries(Object.entries(base).filter(([key, value]) => value !== undefined &&
     allowed.has(process.platform === "win32" ? key.toUpperCase() : key)));
+  if (base.BBTRADING_SELF_HOSTED === "1") {
+    const home = agent === "codex" ? base.CODEX_HOME : agent === "claude" ? base.CLAUDE_CONFIG_DIR : base.HOME;
+    if (!home || !path.isAbsolute(home)) throw new LocalAgentError("agent_bad_home", "订阅登录目录无效");
+    Object.assign(result, { HOME: home, XDG_CONFIG_HOME: path.join(home, ".config"), XDG_CACHE_HOME: path.join(home, ".cache"),
+      XDG_DATA_HOME: path.join(home, ".local/share"), XDG_STATE_HOME: path.join(home, ".local/state") });
+  }
+  return result;
 }
 
 interface CodeBuddyRuntime {

@@ -31,3 +31,5 @@
 - 已有类型检查、构建和核心定向回归证据；没有宣称全部历史测试、所有浏览器恢复交互或付费模型实测通过。
 
 报告位于工程根的 `reports`，必要旧资料在 `protected-backups`，均不入源码 Git。旧工程已退役，不要重新建立旧路径依赖。
+
+Docker候选文档：[安装](DOCKER_QUICKSTART.md)、[AI登录](DOCKER_AI_LOGIN.md)、[网络](DOCKER_NETWORK.md)、[维护](DOCKER_MAINTENANCE.md)、[架构](DOCKER_ARCHITECTURE.md)。尚未构建或运行容器。

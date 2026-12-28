@@ -136,7 +136,7 @@ function selectionOptions(ctx: Context) {
 export function readNewspaperModel(ctx: Context) {
   const saved = modelSelection.safeParse(loadJson(selectionPath(ctx)));
   const options = selectionOptions(ctx);
-  return { selection: saved.success ? saved.data : null, options, locked: process.env.BBTRADING_REMOTE === "1" || process.env.BBTRADING_LAN === "1" };
+  return { selection: saved.success ? saved.data : null, options, locked: newspaperModelLocked() };
 }
 
 function resolveNewspaperWriter(ctx: Context, selection: ModelSelection | null, complete = chatCompletion) {
@@ -347,4 +347,9 @@ export function generateNewspaper(ctx: Context, editionInput: unknown, deps: { n
     }
   })();
   return { started: true, existing: false, task };
+}
+
+/** Self-hosted operators may configure their own model; shared remote sessions stay locked. */
+export function newspaperModelLocked(env: NodeJS.ProcessEnv = process.env): boolean {
+  return env.BBTRADING_SELF_HOSTED !== "1" && (env.BBTRADING_REMOTE === "1" || env.BBTRADING_LAN === "1");
 }

@@ -71,3 +71,9 @@ BBTools真实数据在test-environment主/园艺/财务三个实例，均已纳�
 W3 Windows拉取已停用；小米BBTrading应用备份保持暂停，Kuma备份已暂停但监控不停止；Portainer、系统默认备份继续，BBLife验证不加定时。个人资料不新增备份，历史资料不清理。
 11月30日W1已成功上传并取回，在新目录重建3个Python环境，7个Git工作目录和数据恢复通过，6次隔离HTTP启动检查通过，测试进程已关闭；未覆盖正式数据或调用付费模型，未执行真实浏览器覆盖导入。今天基线恢复优先用小米/home/bb/legion-backup/recovery-tools-20261130.zip修订工具；不覆盖日期批次。
 用户查看总览：C:/Users/Lenovo/Documents/ChatGPT/小米工作站/备份现状与恢复指南-20261130.txt；实施与回滚证据：backup-consolidation-20261130。新机器须先准备Windows及匹配基础Python；不宣称Windows整机或账号登录可直接恢复。
+
+## bb Docker候选工作树
+
+用户明确授权创建H:/Engineering/BBTrading/bb-docker-worktree及feature/bb-docker-self-host，从bb=022f9cf独立开发、提交并推送此功能分支；不得合并或切换稳定bb，不动bb-worktree和正式实例。不构建镜像、不运行容器、不读真实登录或调用模型。复用公开版容器入口与隔离代码，保留bb账户、事件视界及自身AI规则；不引入公开版回答限制。入口/卷为container.ts及独立business/config/agents，默认宿主45931、API只容器回环；Compose项目使用bbtrading-bb，不能复用公开版卷。Codex候选固定0.180.0，符合bb最低版本。测试仅用虚构数据，镜像、登录和容器沙箱仍待验收。许可保留bb原MIT、BBLife与第三方声明，不加公开版自有许可。
+
+本轮候选6项容器模拟回归（含bb实际账户HTTP接口200）和后端类型检查通过；官方npm已核对Codex0.180.0存在。不同于公开版，bb保留自身AI规则和账户模块，不复制公开版功能禁用代码或LICENSE-PUBLIC.md。候选仍未构建、未运行Docker或真实登录，仅推送功能分支。
