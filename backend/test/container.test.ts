@@ -6,8 +6,21 @@ import test from 'node:test';
 import {initializeContainer,containerEnv,readClaudeToken} from '../src/container_runtime.ts';
 import {createContainerWeb} from '../src/container_web.ts';
 import {newspaperModelLocked} from '../src/finance/newspaper.ts';
+import {readNewspaperPlan} from '../src/finance/newspaper_plan.ts';
 import {localSubscriptionEnv,claudeArgs,codexArgs,codeBuddyArgs} from '../src/local_agent_runtime.ts';
 const root=path.resolve(import.meta.dirname,'../../.local/docker-verification');fs.mkdirSync(root,{recursive:true});
+
+test('容器与Windows共用三套出刊默认值，重建入口不修改已有计划',()=>{
+ const state=initializeContainer(fs.mkdtempSync(path.join(root,'windows-parity-')));
+ const ctx={dataRoot:state.data};const plans=readNewspaperPlan(ctx);
+ assert.equal(plans.plan.enabled,false);assert.equal(plans.plan.hours,6);
+ assert.deepEqual(plans.daily.plan,{enabled:false,time:'09:00'});
+ assert.deepEqual(plans.weekly.plan,{enabled:false,time:'22:00',weekday:0});
+ const dir=path.join(state.data,'newspaper');fs.mkdirSync(dir,{recursive:true});
+ const saved='{"enabled":false,"time":"11:00"}';fs.writeFileSync(path.join(dir,'daily-schedule.json'),saved);
+ initializeContainer(state.root);assert.equal(fs.readFileSync(path.join(dir,'daily-schedule.json'),'utf8'),saved);
+ assert.equal(readNewspaperPlan(ctx).daily.plan.time,'11:00');
+});
 test('独立初始化保留已有数据、计划和口令，损坏配置不覆盖',()=>{
  const dir=fs.mkdtempSync(path.join(root,'state-')),state=initializeContainer(dir);
  const token=fs.readFileSync(path.join(state.config,'access.token'),'utf8');
