@@ -357,3 +357,17 @@ print(json.dumps({'script':ep,'status':'partial','extra':{'degraded':'复权因�
     fs.rmSync(repo, { recursive: true, force: true });
   }
 });
+
+test("BB 多空讨论及最终裁决保留具体方案", async () => {
+  resetDebates();
+  const id = "bb-plan";
+  startDebate({ id, symbol: "600519", depth: "1", envelopes: [ENV([{ id: "ev-a", value: 100 }])], gaps: [] });
+  const answer = "假设用户资金十万元、持仓一成、风险偏好激进：可讨论买入建仓、加仓和减仓，目标价、止盈止损、仓位比例及两倍杠杆方案；需按证据与风险条件裁决。[ev-a]";
+  let state = getDebate(id)!;
+  for (let i = 0; i < state.stages.length; i++) {
+    state = await advanceDebate({ repoRoot: process.cwd() }, { id }, async () => answer);
+    assert.equal(state.stages[i]?.status, "done");
+    assert.equal(state.stages[i]?.text, answer);
+  }
+  assert.equal(state.outcome, "completed");
+});

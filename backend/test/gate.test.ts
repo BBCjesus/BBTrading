@@ -11,7 +11,11 @@ import { reportSections } from "../src/config.ts";
 import { applyGate } from "../src/chat.ts";
 
 
-import "../src/finance/register.ts";   // 测试文件也是入口:插件要先注册
+import { registerPlugin } from "../src/plugin.ts";
+import { FINANCE_PLUGIN } from "../src/finance/plugin.ts";
+import { LEGACY_ADVICE_GATE } from "./fixtures/legacy_advice_gate.ts";
+// 本文件测试通用内容 gate 算法；历史规则仅作显式测试输入。BB 默认关闭，另见 bb_investment_policy.test.ts。
+registerPlugin({ ...FINANCE_PLUGIN, gate: LEGACY_ADVICE_GATE });
 test("合规 gate:命中建仓 / 目标价类词", () => {
   const r = complianceGate("## 结论摘要\n- 建议在 900 元附近建仓\n- 目标价 1200 元");
   assert.equal(r.ok, false);

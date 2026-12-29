@@ -70,9 +70,9 @@
 - 前瞻 CAGR:`eps_t` = FY T 一致预期均值,`eps_t_plus_n` = FY T+2 均值,`years=2`;T = 当前财年(Asia/Shanghai)。
 - 分位:`percentile_rank(history={"history_csv": {raw_ref: baostock CSV, column: peTTM, where: {tradestatus: "1"}, date_column: date}}, current = pe_ttm)`。
 - 港美股(0.5.0):财务只用按公告日筛过的累计值(`global_financials_pit` 的 `*_cum`),TTM 用 `ttm_from_ytd`、同比用 `ttm_yoy_from_ytd`(money=true,unit 照抄证据);不算扣非×4 PE 与单季环比。一致预期只有 FY T 与 T+1:前瞻 CAGR `years=1`,分歧度看 T+1。币种不同(如港股股价港元、财报人民币)时 `forward_pe` / `pe_ttm_from_parts` 带汇率,汇率与单位照抄 `fx_rates` 证据。分位用百度估值历史:`history_csv: {raw_ref: baidu_pe_history_3y 的 CSV, column: pe_ttm, where: {}, date_column: date}`,`current = pe_ttm_latest`。
-- 判读阈值默认 10 个百分点,可配置;"锚"只用于消化年数,本产品不输出价格锚(红线)。
+- 判读阈值默认 10 个百分点,可配置;消化年数的锚是 PE 情景；BB 可讨论价格方案，参数标为假设，推导数字仍经 calc 并绑定输入与计算记录。
 
-## 2b. 技术指标与筹码分布(indicators.py,0.3.0 新增;数值不解读)
+## 2b. 技术指标与筹码分布(indicators.py,0.3.0 新增;数值绑定证据，解读与方案注明推断依据)
 
 | 函数 | 定义 | 输入 | not_meaningful | error |
 |---|---|---|---|---|

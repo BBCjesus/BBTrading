@@ -61,7 +61,7 @@ function model(status: "needs_input" | "ready" | "complete", over: Record<string
 }
 
 test("首轮所有可见字段过检查；一次修正后只执行一次正式工具", async () => {
-  const replies = [model("ready", { hypothesis: "建议建仓" }), model("ready"), model("complete")];
+  const replies = ["非 JSON", model("ready", { hypothesis: "建议建仓" }), model("complete")];
   const calls: unknown[] = [];
   const out = await guidedToolTurn(opts, req, {
     chat: async (o, r) => {
@@ -87,7 +87,7 @@ test("报告格式失败只修正模型输出，不重跑真实工具", async ()
 });
 
 for (const broken of ["非 JSON", model("ready", { title: "x".repeat(161) }),
-  model("ready", { logic: ["建议建仓"] }), model("ready", { extra: "unexpected" })]) {
+  model("ready", { logic: "错误类型" }), model("ready", { extra: "unexpected" })]) {
   test(`结构或边界连续两次失败明确拒绝，不执行工具 (${broken.slice(0, 30)})`, async () => {
     let modelCalls = 0;
     let toolCalls = 0;

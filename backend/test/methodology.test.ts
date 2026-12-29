@@ -19,7 +19,7 @@ const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", ".
 
 function fakeRepo(): string {
   const repo = fs.mkdtempSync(path.join(os.tmpdir(), "vra-method-"));
-  fs.mkdirSync(path.join(repo, "methodology"), { recursive: true });
+  fs.mkdirSync(path.dirname(path.join(repo, CONSTITUTION_REL)), { recursive: true });
   fs.writeFileSync(path.join(repo, CONSTITUTION_REL), "# 宪法\n\n## 0. 三条不可越线\n红线正文\n");
   for (const name of new Set(Object.values(STAGE_SKILLS).flat())) {
     fs.mkdirSync(path.join(repo, "research", "skills", name), { recursive: true });
@@ -79,7 +79,7 @@ test("提示词只讲受控工具:不再出现 Shell / 钩子 / 绝对路径时�
 test("合规重写提示词带宪法 + 报告阶段手册 + 计算函数契约,并指明用 read_run_file / write_report 改原文", () => {
   const cfg = makeConfig({ symbol: "600519", market: "SH", repoRoot: REPO, runId: "m-gate" });
   const p = buildGateRewritePrompt(cfg, [{ line: 3, pattern: "x", text: "某句" }]);
-  assert.ok(p.includes("<<<CONSTITUTION_BEGIN>>>") && p.includes("研究宪法 §0 第 3 条红线"));
+  assert.ok(p.includes("<<<CONSTITUTION_BEGIN>>>") && p.includes("不因投资建议本身删除或改写"));
   // 重写的是整份报告:报告骨架、裁决点写法在报告阶段的手册里,数字口径在计算函数契约里;只给宪法,重写稿会丢掉这些约束
   const skills = STAGE_SKILLS.report ?? [];
   assert.ok(skills.length >= 2, "报告阶段应有 company-research 与 catalyst-risk 两本手册");

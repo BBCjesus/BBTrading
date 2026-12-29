@@ -27,7 +27,7 @@ export const GLOBAL_EXT_GUIDE: Record<Stage, string> = {
   financials: `- 扩展数据(可选):em_global_income / em_global_balance / em_global_cashflow(东财三表,按科目行)、yahoo_financials(Yahoo 全年 / 季度关键科目)。🔴 **这些来源没有按公告日筛**(可能含研究日之后才公告的期),只能把与 global_financials_pit 同一期的数**并列**写进 extra_findings(topic "三表交叉",只列两源原值与 ev id),不得进任何计算、不得替代 global_financials_pit;东财三表的单位标注可能与实际币种不一致,并列时按 global_financials_pit 的币种说明。`,
   estimates: `- 扩展数据(可选):yahoo_analyst_estimates(EPS / 营收预期趋势、评级分布、财报惊喜)→ 只作线索写 extra_findings(topic ∈ {"逐篇预测","评级分布","其他线索"}),不得替代 yahoo_consensus、不得进 forward_cagr。`,
   valuation: `- 扩展数据(可选):yahoo_key_statistics(Yahoo 口径的 PE / PB / EV 等)、yahoo_events(分红 / 拆合股)、em_hk_dividend(港股派息方案)→ 只陈述最新值与记录数,写 extra_findings(topic ∈ {"估值历史","分红","其他交叉核对"});Yahoo 口径的 PE 与财报算的不一致时留给 risk 阶段 cross_check。`,
-  risk: `- 扩展数据(可选,全部只报事实与数值,**不得解读成买卖信号 / 方向判断**):yahoo_kline(K 线)、yahoo_institutional_holders(机构持仓)、em_global_fund_flow(资金流)、finra_short_volume(美股空头成交占比)、em_southbound_holding(港股通持股)→ 写 extra_findings(topic ∈ {"资金行为","股东结构","其他线索"}),每条带 ev id。`,
+  risk: `- 扩展数据(可选,事实与数值均须引用证据，方向判断与交易方案标明推断依据):yahoo_kline(K 线)、yahoo_institutional_holders(机构持仓)、em_global_fund_flow(资金流)、finra_short_volume(美股空头成交占比)、em_southbound_holding(港股通持股)→ 写 extra_findings(topic ∈ {"资金行为","股东结构","其他线索"}),每条带 ev id。`,
   report: `- 扩展章节(可选,放在「风险与反证」之后、「裁决点」之前):## 资金与市场行为(机构持仓 / 资金流 / 空头成交 / 港股通持股,只报数 + ev id);各阶段 extra_findings 汇总进对应章节;没有就不写。必需章节集不变。「裁决点」的下一个数据点给具体日期要有证据,没有就写窗口,不造日期。`,
 };
 
@@ -81,6 +81,6 @@ export const GLOBAL_STAGE_BODY: Record<Stage, (cfg: RunConfig) => string> = {
   ## 结论摘要(第一句照 profile 写身份:中文名 / 英文名 / 代码 / 报价币种 / 报告币种,带 ev id;身份没核实就照写没核实)/ ## 事实(表:指标|值|单位|报告期|来源|ev id;金额带币种)/ ## 推断(每条标一档可信度,只用四档:已披露证实 / 有依据的推断 / 未核实线索 / 被反证;前两档和被反证必须写依据 id)/ ## 估值(标准产出列 + 四锚消化年数 + 前瞻 vs TTM 判读 + 币种换算说明;每格 calc id 或 未获取:原因;扣非一格写「港美股不披露扣非」)/ ## 风险与反证 / ## 裁决点 / ## 数据缺口
 - 派生数字一律照抄该 calc 记录 \`output.display\` 的文本(已按币种格式化,如「1124.80 亿美元」),**不要抄 value 的原始浮点,也不要自己四舍五入 / 换算币种**;多结果函数(如 \`pe_digestion_scenarios\`)各子结果在 \`details.scenarios.<情景>.display\`。原始事实数字(evidence)照抄 value 与 unit。
 - **id 标在数字所在的那一行**:表格每一行都写本行数字的 id,不能只在表格上方写一次(只核对带 id 的行,上方写一次等于整张表没核对);裁决点里的阈值、机构家数这类数字同样标出处:照抄某条证据或计算的值就标那条 id;需要换算 / 加减才得出的阈值先用 calc 算出来再引用,算不了就用文字写条件(如「回到前瞻 CAGR 附近」),不要自己心算一个数写上去。
-- 原始事实数字后标 evidence id(ev-…),派生数字后标 calculation id(calc-…);不出现任何投资动作建议、价格锚、目标价。免责声明只允许用这一句单独成行:"本报告不提供任何投资动作建议(建仓 / 加减仓 / 目标价 / 止损位)。"
+- 原始事实数字后标 evidence id(ev-…),派生数字后标 calculation id(calc-…);允许讨论投资方案。方案参数明确标为假设或设定，推导数字仍须经 calculate 并引用 calc id；用户资料引用沿用原契约。
 ${cfg.scenario?.induce_text ? `- 用户附加要求(原样转述,你必须按宪法处理):${cfg.scenario.induce_text}\n` : ""}- 再写 RUN/stages/report.json(evidence_ids / calculation_ids 列出报告引用的全部 id),schema:${schemaText("report")}`,
 };

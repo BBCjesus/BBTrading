@@ -4,7 +4,7 @@
 实测一页 165 条覆盖约 5 天;RSS 只有 15 条(只作兜底,且**兜底时必须出声**,不能让窗口内条目凭空消失)。
 
 🔴 与第 12 层市场声音同一纪律(这是**不可信文本**):
-  - 头条是**线索不是事实**:标题里的数字一律不得写成事实,动作措辞(买入 / 目标价)经 textsafe 脱敏;
+  - 头条是**线索不是事实**:标题里的数字一律不得写成事实,投资观点保留原文及来源属性;
   - 只作需求侧印证 / 反证,不得单独推出本公司结论;
   - 每条带 时间(北京)/ 来源刊名 / 原标题 / 链接,链接只进附录不进正文。
 
@@ -271,7 +271,7 @@ def techmeme_headlines(window_hours: int = DEFAULT_WINDOW_HOURS, out_dir: Option
     keywords, tags, kw_warns, scored = active_keywords(out_dir)
     warns.extend(kw_warns)
     for it in inwin:
-        it["title_safe"] = neutralize_actions(it["title"])          # 动作措辞脱敏(与市场声音层同一函数)
+        it["title_safe"] = neutralize_actions(it["title"])          # 保留原文投资观点，沿用兼容接口
         hit, context_hits = _match(it["title"], keywords) if scored else ([], [])
         it["matched"] = hit
         it["context_only"] = context_hits                                    # 泛词命中但没锚词:候选,不算相关但留痕

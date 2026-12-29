@@ -73,31 +73,15 @@ def test_parse_rpc_sse_multiline_json_batch_and_errors():
         exa._parse_rpc(b"<html>oops</html>", 1)
 
 
-def test_sanitize_untrusted_neutralizes_actions_and_controls():
-    s = textsafe.sanitize_untrusted("  目标价​ 1500，建议买入！减持评级 \x07‍ 增持   ", 300)
-    assert "目标价" not in s and "建议买" not in s
-    # 裸评级标签可能是第三方事实或篇数统计，保留给产出 gate 做语境判断；
-    # 不能在取数层把合法的评级分布先删掉。
-    assert "减持评级" in s
-    assert s.count(textsafe.ACTION_MARK) == 2 and "\x07" not in s and "​" not in s
-    assert "增持" in s, "裸词「增持」不是动作措辞(股东增持是公司行为事实)"
+def test_sanitize_preserves_advice_and_strips_controls():
+    text = "  目标价\u200b 1500，建议买入！减持评级 \x07 增持   "
+    s = textsafe.sanitize_untrusted(text)
+    assert "目标价 1500" in s and "建议买入" in s and "减持评级" in s
+    assert "\x07" not in s and "\u200b" not in s and "〔动作词〕" not in s
+    assert textsafe.sanitize_untrusted("建\u034f仓 目\ufe0f标价") == "建仓 目标价"
+    assert textsafe.sanitize_untrusted("目標價 / 建 仓 / 止-损") == "目標價 / 建 仓 / 止-损"
     assert textsafe.sanitize_untrusted("a" * 500, 100) == "a" * 100
     assert textsafe.sanitize_untrusted(None) == ""
-    assert "利空" in textsafe.sanitize_untrusted("这是利空消息")
-
-
-def test_sanitize_bypass_forms_space_invisible_traditional():
-    M = textsafe.ACTION_MARK
-    assert textsafe.sanitize_untrusted("建 仓") == M, "汉字间空格"
-    assert textsafe.sanitize_untrusted("建\u034f仓") == M, "组合字形连接符 CGJ"
-    assert textsafe.sanitize_untrusted("目\ufe0f标价") == M, "变体选择符 VS16"
-    assert textsafe.sanitize_untrusted("目標價") == M and textsafe.sanitize_untrusted("逢低買入") == M + "入", "繁体"
-    assert textsafe.sanitize_untrusted("建·仓 / 止-损 / 目_标_价") == f"{M} / {M} / {M}", "中点 / 连字符 / 下划线分隔"
-    assert textsafe.sanitize_untrusted("控股股东拟增持公司股份") == "控股股东拟增持公司股份", "公司行为不误伤"
-    assert textsafe.sanitize_untrusted("建议增持评级") == M + "评级"
-    # 正常标点与空格不被改动
-    assert textsafe.sanitize_untrusted("业绩, 订单 进展。光模块-算力") == "业绩, 订单 进展。光模块-算力"
-    assert textsafe.canonical_for_match("建 仓 目標價") == "建仓目标价"
 
 
 def test_safe_url():
@@ -105,34 +89,6 @@ def test_safe_url():
     assert textsafe.safe_url("https://x.com/a\u200b<b> c") == "https://x.com/a%3Cb%3Ec"
     assert textsafe.safe_url("ftp://x") == "" and textsafe.safe_url("javascript:alert(1)") == "" and textsafe.safe_url(None) == ""
     assert len(textsafe.safe_url("https://x.com/" + "a" * 1000)) == 300
-
-
-def test_gate_words_and_trad_chars_match_orchestrator():
-    # 红线词表 2026-08-26 从 Core 的 config.ts 搬进垂类包(Core 不再认识任何一个词)。
-    # 🔴 比的是**求值后的数组**,不是源码里的双引号文本(审计 gate-r1-P2)。
-    #    按文本解析时,只要在数组块里留一段与 Python 一致的注释 / 死代码,
-    #    真实规则改成拼接或展开也照样"通过" —— 那时这条测试比对的是谁也没在用的字符串。
-    ts = pathlib.Path(REPO, "backend", "src", "finance", "gate_rules.ts").resolve()
-    # 🔴 用唯一前缀认自己那一行,不取"最后一行"(审计 gate-r2-P3):
-    #    node 的实验特性告警等杂音也可能落到 stdout,那时"最后一行"是告警而不是数据 ——
-    #    表现是 json.loads 抛一个看不出根因的解析错,或者更糟:恰好解析成了别的东西。
-    mark = "__GATE_PATTERNS__"
-    got = subprocess.run(
-        ["node", "--experimental-strip-types", "-e",
-         f"import({json.dumps(ts.as_uri())}).then(m => console.log({json.dumps(mark)} + JSON.stringify(m.FINANCE_GATE.patterns)))"],
-        capture_output=True, text=True, timeout=60, cwd=REPO,
-    )
-    assert got.returncode == 0, f"求值 gate_rules.ts 失败:{got.stderr[-400:]}"
-    marked = [ln[len(mark):] for ln in got.stdout.splitlines() if ln.startswith(mark)]
-    # 恰好一行:0 行 = 什么都没打印出来(退出码却是 0),>1 行 = 打了两次,两种都不能当成功
-    assert len(marked) == 1, f"预期恰好一行 gate 输出,实际 {len(marked)} 行;stdout={got.stdout[-500:]!r} stderr={got.stderr[-300:]!r}"
-    assert json.loads(marked[0]) == textsafe.GATE_WORDS, \
-        "textsafe.GATE_WORDS 必须与 finance/gate_rules.ts 求值后的 FINANCE_GATE.patterns 逐字一致"
-    assert "增持" not in textsafe.GATE_WORDS and "建议增持" in textsafe.GATE_WORDS
-    gate = open(os.path.join(REPO, "backend", "src", "gate.ts"), encoding="utf-8").read()
-    m = re.search(r"TRAD_CHARS: Record<string, string> = \{([^}]+)\}", gate)
-    ts_map = dict(re.findall(r"(\S): \"(\S)\"", m.group(1)))
-    assert ts_map == textsafe.TRAD_CHARS, "繁简映射必须与 gate.ts TRAD_CHARS 一致"
 
 
 def _fake_env(monkeypatch, fetch=None):
@@ -243,16 +199,6 @@ def test_record_key_hash_no_tail_collision():
 from datetime import datetime, timezone  # noqa: E402
 import inspect  # noqa: E402
 
-
-def test_sep_chars_and_marks_match_gate_ts():
-    gate = open(os.path.join(REPO, "backend", "src", "gate.ts"), encoding="utf-8").read()
-    m = re.search(r'export const CJK_SEP_CHARS = "((?:[^"\\]|\\.)*)"', gate)
-    ts_chars = m.group(1).encode("utf-8").decode("unicode_escape") if m else None
-    assert ts_chars == textsafe.CJK_SEP_CHARS, "汉字间分隔符集合必须与 gate.ts 逐字一致"
-    M = textsafe.ACTION_MARK
-    for bad in ["建/仓", "目／标／价", "建议+买入", "建́仓", "建―仓", "建＋仓", "目 ／ 标 ／ 价"]:
-        assert textsafe.sanitize_untrusted(bad).startswith(M), bad
-    assert textsafe.sanitize_untrusted("Việt Nam tiến lên") == "Việt Nam tiến lên", "输出文本不剥正常组合附加符"
 
 
 def test_safe_url_markdown_metachars_encoded():

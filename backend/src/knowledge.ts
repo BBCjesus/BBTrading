@@ -319,7 +319,7 @@ export function buildArchiveMarkdown(cfg: RunConfig, run: RunView, manifest: Man
 export function archiveRun(cfg: RunConfig, run: RunView, manifest: Manifest, opts: { now?: Date } = {}): { runFile: string; latestFile: string; gateRemoved: string[] } {
   const asOf = shDate(opts.now);
   const { frontmatter, body } = buildArchiveMarkdown(cfg, run, manifest, asOf);
-  // 两道 gate:合规(投资动作词)+ 私密信息(邮箱 / 手机 / 证件 / 路径 / 密钥 / 带 token 的 URL);命中整行删除并记录
+  // 两道独立校验:插件内容规则(BB 显式停用投资建议限制)+ 私密信息(邮箱 / 手机 / 证件 / 路径 / 密钥 / 带 token 的 URL);命中整行删除并记录
   const gate = complianceGate(body);
   const hitLines = new Set<number>(gate.hits.map((h) => (h as { line?: number }).line).filter((n): n is number => typeof n === "number"));
   for (const h of sensitiveHits(body)) hitLines.add(h.line);

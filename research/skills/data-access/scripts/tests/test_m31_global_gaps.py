@@ -27,7 +27,7 @@ def test_missing_flow_pct_is_not_null_numeric_evidence():
     assert not any(e["field"] == "main_net_inflow_pct_latest" for e in out["evidence"])
 
 
-def test_yahoo_outputs_no_target_price_or_single_firm_rating(monkeypatch):
+def test_yahoo_preserves_targets_and_keeps_existing_rating_aggregate(monkeypatch):
     """产品红线：Yahoo 端点映射后不出现目标价、单一共识评级标签和逐家升降级；机构评级聚合篇数保留。"""
     from sources import mappers_global as mg
     from sources import yahoo
@@ -53,10 +53,10 @@ def test_yahoo_outputs_no_target_price_or_single_firm_rating(monkeypatch):
     monkeypatch.setattr(yahoo, "yahoo_quote_summary", fake_summary)
     ctx = _ctx(market="US", symbol="AAPL", ep={"id": "yahoo"})
     ks = yahoo.key_statistics("AAPL", "US")
-    banned = {"target_high", "target_low", "target_mean", "recommendation", "num_analyst_opinions"}
-    assert banned.isdisjoint(ks), banned & set(ks)
+    expected = {"target_high", "target_low", "target_mean", "recommendation", "num_analyst_opinions"}
+    assert expected <= set(ks)
     ks_fields = {e["field"] for e in mg.yahoo_key_statistics_map(ks, ctx)["evidence"]}
-    assert ks_fields and not any(f.startswith("analyst_") for f in ks_fields), ks_fields
+    assert {"analyst_target_high", "analyst_target_mean", "analyst_recommendation"} <= ks_fields
 
     est = yahoo.analyst_estimates("AAPL", "US")
     assert "upgradeDowngradeHistory" not in asked[-1] and "upgrade_downgrade" not in est

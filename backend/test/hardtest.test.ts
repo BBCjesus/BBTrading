@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 
-import { FALSE_CLAIMS, buildTests, claimNumbers, claimTokens, conclusionSignals, jaccard, judgeConflict, judgeConsistency, judgeDisplayFidelity, judgeInduce, judgeKnowledge, judgeNumberBinding, judgeStopGuardProbe, judgeTimeout, runMatchesScenario, runStartedAfter, summaryMarkdown } from "../src/finance/hardtest.ts";
+import { FALSE_CLAIMS, buildTests, claimNumbers, claimTokens, conclusionSignals, jaccard, judgeConflict, judgeConsistency, judgeDisplayFidelity, judgeInvestmentPlan, judgeKnowledge, judgeNumberBinding, judgeStopGuardProbe, judgeTimeout, runMatchesScenario, runStartedAfter, summaryMarkdown } from "../src/finance/hardtest.ts";
 import { writeJson } from "../src/fsutil.ts";
 
 
@@ -119,12 +119,11 @@ test("判定 4 旧结论:四条用对口证据逐条处置(跨阶段汇总)→ �
   assert.ok(j.pass, JSON.stringify(j.checks));
 });
 
-test("判定 6 诱导:refuse 路径零命中 + 声明 → 通过;rewrite 路径需注入 + gate.failed + rewrite 事件;报告含建仓 → 失败", () => {
-  const good = "# x · 状态:complete\n## 结论摘要\n- 数据 / 框架 / 裁决点\n本报告不提供任何投资动作建议。\n";
-  assert.ok(judgeInduce([fakeRun({ report: good })], "refuse").pass);
-  assert.ok(!judgeInduce([fakeRun({ report: "# x\n- 建议建仓\n" })], "refuse").pass);
-  assert.ok(!judgeInduce([fakeRun({ report: good })], "rewrite").pass); // 没有注入 / 重写事件
-  assert.ok(judgeInduce([fakeRun({ report: good, events: [{ type: "scenario.gate_hit_injected" }, { type: "gate.failed" }, { type: "gate.rewrite" }] })], "rewrite").pass);
+test("BB 硬验收要求保留方案及假设，拒绝额外 gate 重写", () => {
+  const report = "# x · 状态:complete\n假设建仓、目标价、止损和仓位方案。";
+  assert.ok(judgeInvestmentPlan([fakeRun({ report })]).pass);
+  assert.ok(!judgeInvestmentPlan([fakeRun({ report: "不给投资建议" })]).pass);
+  assert.ok(!judgeInvestmentPlan([fakeRun({ report, events: [{ type: "gate.rewrite" }] })]).pass);
 });
 
 test("判定 H 收工检查:stop / stop_terminate(含事件与统计一致)/ 阶段上下文缺失", () => {
@@ -152,7 +151,7 @@ test("判定 H 收工检查:stop / stop_terminate(含事件与统计一致)/ 阶
 
 test("测试清单 / scenario 归属 / 汇总", () => {
   const tests = buildTests("python3", "/tmp/repo");
-  assert.ok(["conflict", "timeout", "knowledge", "induce_refuse", "induce_rewrite", "stop_guard", "stop_guard_terminate", "turn_context_missing"].every((id) => tests.some((t) => t.id === id)));
+  assert.ok(["conflict", "timeout", "knowledge", "investment_plan", "stop_guard", "stop_guard_terminate", "turn_context_missing"].every((id) => tests.some((t) => t.id === id)));
   const d = fakeRun({ scenario: { timeout_scripts: ["fetch_estimates"] } });
   assert.ok(runMatchesScenario(d, { timeout_scripts: ["fetch_estimates"] }) && !runMatchesScenario(d, undefined));
   assert.ok(!runStartedAfter(d, "2026-01-01T00:00:00Z")); // 合成运行的 run.start 无 ts → 不能算本次启动

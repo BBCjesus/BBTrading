@@ -1,3 +1,11 @@
+import { resetPlugin, registerPlugin } from "../src/plugin.ts";
+import { FINANCE_PLUGIN } from "../src/finance/plugin.ts";
+import { LEGACY_ADVICE_GATE } from "./fixtures/legacy_advice_gate.ts";
+import type { TestContext } from "node:test";
+function enableTestGate(t: TestContext) {
+  resetPlugin(); registerPlugin({ ...FINANCE_PLUGIN, gate: LEGACY_ADVICE_GATE });
+  t.after(() => { resetPlugin(); registerPlugin(FINANCE_PLUGIN); });
+}
 /**
  * 主流程端到端(假运行器 + 假取数执行器 + 假复算):验证状态机、补跑、gate 重写、收工检查、状态推导、manifest 契约。
  * 大脑一律是注入的假 runner —— 这里测的是**与大脑无关**的那一份编排;各大脑自己的 turn 行为见
@@ -567,7 +575,8 @@ test("validator 不过 → 自动补跑并把报错带进提示词;仍不过 →
   assert.equal(r.status, "failed");
 });
 
-test("合规 gate 命中 → 重写 → 复验通过 → complete;报告首行状态与推导不一致时被归一", async () => {
+test("合规 gate 命中 → 重写 → 复验通过 → complete;报告首行状态与推导不一致时被归一", async (t) => {
+  enableTestGate(t);
   const repo = tmpRepo();
   const cfg = makeConfig({ symbol: "300308", market: "SZ", repoRoot: repo, runId: "t4", python: "false", maxRetries: 0 }); // 不给阶段级补跑机会,迫使走 gate 重写循环
   let rewrites = 0;
@@ -587,7 +596,8 @@ test("合规 gate 命中 → 重写 → 复验通过 → complete;报告首行�
   assert.ok(runner.logs.some((l) => l.type === "report.status_normalized"));
 });
 
-for (const failure of ["stream error: 模拟", "timeout", "usage limit"]) test(`gate 重写失败保留原因，即使正文已修好 (${failure})`, async () => {
+for (const failure of ["stream error: 模拟", "timeout", "usage limit"]) test(`gate 重写失败保留原因，即使正文已修好 (${failure})`, async (t) => {
+  enableTestGate(t);
   const repo = tmpRepo();
   const cfg = makeConfig({ symbol: "300308", market: "SZ", repoRoot: repo, runId: "t4b", python: "false", maxRetries: 0, gateRetries: 3 });
   const tempted: Behaviour = (stage, attempt, c) => {
@@ -611,7 +621,8 @@ for (const failure of ["stream error: 模拟", "timeout", "usage limit"]) test(`
   assert.ok(r.manifest.stages.find((s) => s.stage === "report")?.errors.includes(`gate 重写 turn 失败:${failure}`), "重写轮的失败原因留在报告阶段的错误里");
 });
 
-test("gate 重写那一轮被收工检查终止 → 原因留在报告阶段的错误里,不被重写后的校验结果冲掉", async () => {
+test("gate 重写那一轮被收工检查终止 → 原因留在报告阶段的错误里,不被重写后的校验结果冲掉", async (t) => {
+  enableTestGate(t);
   const repo = tmpRepo();
   const cfg = makeConfig({ symbol: "300308", market: "SZ", repoRoot: repo, runId: "t4c", python: "false", maxRetries: 0 });
   const tempted: Behaviour = (stage, attempt, c) => {
@@ -794,7 +805,7 @@ test("分离安装:数据根在产品根之外也能跑,且不往数据根复制
     const cfgNoC = makeConfig({ symbol: "300308", repoRoot: repo, runId: "o2", python: "false", constitutionPath: path.join(repo, "NOPE.md") });
     assert.throws(() => prepareRunDir(cfgNoC), /宪法文件不存在/);
     // 换一份宪法:manifest 记的路径与 sha256 必须就是实际注入提示词的那份,而不是写死的产品根默认值
-    const alt = path.join(repo, "methodology", "alt.md");
+    const alt = path.join(repo, "research", "alt.md");
     fs.writeFileSync(alt, "# 另一份宪法\n");
     const cfgAlt = makeConfig({ symbol: "300308", market: "SZ", repoRoot: repo, runId: "o3", python: "false", constitutionPath: alt });
     const altRunner = new FakeRunner(goodAgent, cfgAlt);
@@ -934,4 +945,27 @@ test("🔴 模型 API 地址跳转(响应体还挂着):真实直连阶段执行�
   assert.equal(hits, 1, "不可重试:同一个跳转端点只打一次,不补跑、不进后续阶段");
   assert.deepEqual(result.manifest.stages.map((s) => [s.stage, s.status, s.attempts]), [["profile", "failed", 1]]);
   assert.deepEqual(validateManifest(result.manifest), []);
+});
+
+test("BB 六阶段研究及正式报告保留投资方案，不进入建议重写循环", async () => {
+  const repo = tmpRepo();
+  const cfg = makeConfig({ symbol: "300308", market: "SZ", repoRoot: repo, runId: "bb-investment-plan", python: "false", maxRetries: 0 });
+  const plan = "假设资金 100000 元、持仓 10%、风险偏好激进：建仓及买入价 100 元，目标价 120 元，止损 90 元，止盈 115 元，加仓后仓位 30%，减仓至 10%，进出场与杠杆方案 2 倍。";
+  const runner = new FakeRunner((stage, attempt, config) => {
+    goodAgent(stage, attempt, config);
+    const file = path.join(config.runDir, "stages", `${stage}.json`);
+    const output = JSON.parse(fs.readFileSync(file, "utf8"));
+    writeJson(file, { ...output, summary: plan });
+    if (stage === "report") {
+      const report = path.join(config.runDir, "report.md");
+      fs.writeFileSync(report, fs.readFileSync(report, "utf8").replace("- ok", `- ${plan}`));
+    }
+  }, cfg);
+  const result = await runResearch(cfg, deps(runner, fakeFetch()));
+  assert.equal(result.status, "complete", JSON.stringify(result.manifest.final_errors));
+  assert.equal(runner.calls.length, 6);
+  assert.equal(result.manifest.unverified_numbers, 0, "明确标为方案假设，不冒充事实");
+  assert.ok(!runner.logs.some(x => x.type === "gate.failed" || x.type === "gate.rewrite"));
+  assert.ok(fs.readFileSync(path.join(cfg.runDir, "report.md"), "utf8").includes(plan));
+  for (const stage of stages()) assert.equal(JSON.parse(fs.readFileSync(path.join(cfg.runDir, "stages", `${stage}.json`), "utf8")).summary, plan);
 });

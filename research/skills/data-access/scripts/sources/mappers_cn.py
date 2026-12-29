@@ -430,7 +430,7 @@ def exa_market_voice_map(result: dict, ctx: dict) -> dict:
     st, degraded, warnings = _voice_status(items, c, result.get("recent_days"), int(c.get("excerpt_candidates") or 0), int(c.get("excerpts") or 0), "结果")
     fetch_errors = [e.get("error") for e in excerpts if e.get("error")]
     return out(evs, extra={"name": result.get("name"), "queries": result.get("queries"), "counts": c, "recent_days": result.get("recent_days"), "limit": limit,
-                           "untrusted_text": True, "sanitized": "textsafe(动作词替换 / 控制与不可见字符剥离 / 截断)", "fetch_errors": fetch_errors, "warnings": warnings},
+                           "untrusted_text": True, "sanitized": "textsafe(控制与不可见字符剥离 / 截断，保留投资观点)", "fetch_errors": fetch_errors, "warnings": warnings},
                status=st, degraded=degraded)
 
 

@@ -106,7 +106,12 @@ def yahoo_key_statistics_map(result: dict, ctx: dict) -> dict:
     else:
         missing += [{"field": e["field"], "period": e["period"], "reason": "Yahoo 没给报告币种(financialCurrency),财务金额不猜币种"} for e in evs if e["field"] in fin_fields]
         evs = [e for e in evs if e["field"] not in fin_fields]
-    return out(evs, missing=missing)
+    analyst, _ = dict_fields(ctx, result, [
+        ("target_high", "analyst_target_high", mu), ("target_low", "analyst_target_low", mu),
+        ("target_mean", "analyst_target_mean", mu), ("recommendation", "analyst_recommendation", "text"),
+        ("num_analyst_opinions", "analyst_opinions_count", "家"),
+    ], day, note=note + ";第三方分析师观点与预期，不是已实现价格或本报告结论")
+    return out(evs + analyst, missing=missing)
 
 
 def yahoo_analyst_map(result: dict, ctx: dict) -> dict:

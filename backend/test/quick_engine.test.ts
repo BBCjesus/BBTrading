@@ -171,7 +171,7 @@ test("材料加载结果必须与路由时绑定的 kind / id / revision 完全�
   assert.equal(calls, 0);
 });
 
-test("模型引用不存在的材料版本、段落编号无效或命中合规红线时拒绝交付", async () => {
+test("模型引用不存在的材料版本、段落编号无效时拒绝交付", async () => {
   const route = await quickRoute();
   const cases = [
     {
@@ -187,13 +187,6 @@ test("模型引用不存在的材料版本、段落编号无效或命中合规�
       }] },
       code: "citation_invalid",
       content: "本期资料显示收入同比增长。",
-    },
-    {
-      output: { selections: [
-        { kind: "evidence", id: "bundle-a", revision: "rev-bundle-a", excerptId: "x1" },
-      ] },
-      code: "compliance_rejected",
-      content: "建议建仓。",
     },
   ];
   for (const item of cases) {

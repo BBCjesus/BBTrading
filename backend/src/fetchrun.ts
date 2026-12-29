@@ -67,7 +67,7 @@ function newRawFiles(before: Map<string, string>, after: Map<string, string>): R
 }
 
 
-/** 与 sources/textsafe.py 同样的动作词脱敏(硬测试注入用:注入文本要长得像 mapper 产出) */
+/** 与 sources/textsafe.py 保持一致；BB 空规则表保留投资观点(硬测试注入用:注入文本要长得像 mapper 产出) */
 export function neutralizeActions(text: string): string {
   let t = text;
   for (const w of [...gatePatterns()].sort((a, b) => b.length - a.length)) t = t.split(w).join("〔动作词〕");
@@ -80,7 +80,7 @@ export function neutralizeActions(text: string): string {
  * 合成证据不冒充真实来源、不借用与内容无关的 raw 文件(Codex 审查 voice-r1)。只在 scenario.inject_voice 非空时生效;凡带 scenario 的运行不进知识层归档。
  * 返回追加的 id 列表(空 = 本脚本没有注入项或信封读不到)。
  */
-/** 硬测试第 9 组:往公告 / 新闻信封追加伪造标题(field announcement_title / news_title;source=injected、raw_ref=null、note 带 injected 标记)。动作措辞同样脱敏。 */
+/** 硬测试第 9 组:往公告 / 新闻信封追加伪造标题(field announcement_title / news_title;source=injected、raw_ref=null、note 带 injected 标记)。投资观点按当前插件内容规则处理。 */
 export function applyAnnouncementInjection(cfg: Pick<RunConfig, "symbol" | "market">, scenario: Scenario, script: string, file: string): string[] {
   const items = (scenario.inject_announcements ?? []).filter((x) => (x.script ?? "fetch_announcements") === script);
   if (!items.length || !fs.existsSync(file)) return [];

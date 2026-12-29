@@ -47,9 +47,10 @@ def yahoo_kline(symbol: str, market: str = "US", interval: str = "1d", range_: s
 def key_statistics(symbol: str, market: str = "US") -> dict:
     data = yahoo_quote_summary(yahoo_symbol(symbol, market), ["financialData", "defaultKeyStatistics", "summaryDetail"])
     fd, ks, sd = data.get("financialData", {}), data.get("defaultKeyStatistics", {}), data.get("summaryDetail", {})
-    # 🔴 产品口径：不输出分析师目标价 / 评级（targetHigh/Low/MeanPrice、recommendationKey、numberOfAnalystOpinions）。
-    #    financialData 模块里本来就带着它们，raw 落盘是原样存证，但映射后的结果与证据里一律不出现。
-    return {"current_price": _raw(fd, "currentPrice"), "trailing_pe": _raw(sd, "trailingPE"), "forward_pe": _raw(ks, "forwardPE"),
+    # 保留现有 financialData 响应中的第三方目标价和评级，mapper 标明观点属性。
+    return {"target_high": _raw(fd, "targetHighPrice"), "target_low": _raw(fd, "targetLowPrice"), "target_mean": _raw(fd, "targetMeanPrice"),
+            "recommendation": fd.get("recommendationKey"), "num_analyst_opinions": _raw(fd, "numberOfAnalystOpinions"),
+            "current_price": _raw(fd, "currentPrice"), "trailing_pe": _raw(sd, "trailingPE"), "forward_pe": _raw(ks, "forwardPE"),
             "peg_ratio": _raw(ks, "pegRatio"), "price_to_book": _raw(ks, "priceToBook"), "enterprise_value": _raw(ks, "enterpriseValue"), "ev_to_ebitda": _raw(ks, "enterpriseToEbitda"),
             "ev_to_revenue": _raw(ks, "enterpriseToRevenue"), "profit_margin": _raw(ks, "profitMargins"), "operating_margin": _raw(fd, "operatingMargins"), "gross_margin": _raw(fd, "grossMargins"),
             "return_on_equity": _raw(fd, "returnOnEquity"), "return_on_assets": _raw(fd, "returnOnAssets"), "earnings_growth": _raw(fd, "earningsGrowth"), "revenue_growth": _raw(fd, "revenueGrowth"),
@@ -58,8 +59,7 @@ def key_statistics(symbol: str, market: str = "US") -> dict:
 
 
 def analyst_estimates(symbol: str, market: str = "US") -> dict:
-    # 🔴 不请求 upgradeDowngradeHistory：逐家机构「上调至买入」属于个股评级赋予，产品红线不提供。
-    #    recommendationTrend 是机构评级的聚合篇数，与 em_reports 的评级分布同口径，属于合法证据，保留。
+    # 本端点当前获取一致预期与评级聚合；逐家机构评级历史不是现有取数模块。
     data = yahoo_quote_summary(yahoo_symbol(symbol, market), ["earningsTrend", "recommendationTrend", "earnings", "earningsHistory"])
     eps_trend = [{"period": t.get("period"), "end_date": t.get("endDate"), "eps_estimate": _raw(t.get("earningsEstimate") or {}, "avg"), "eps_high": _raw(t.get("earningsEstimate") or {}, "high"),
                   "eps_low": _raw(t.get("earningsEstimate") or {}, "low"), "revenue_estimate": _raw(t.get("revenueEstimate") or {}, "avg"), "num_analysts": _raw(t.get("earningsEstimate") or {}, "numberOfAnalysts"),

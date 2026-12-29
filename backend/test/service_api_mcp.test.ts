@@ -784,7 +784,7 @@ test("MCP:stdio 起真实 server(SDK Client),tools/list 含 8 个工具,list_end
     assert.deepEqual(tools.tools.map((t) => t.name).sort(), ["fetch_endpoint", "get_evidence", "get_report", "knowledge_recall", "list_endpoints", "list_runs", "research_status", "start_research"]);
     // 使用说明:连上就拿得到,写清工具怎么选、数据多大、出错怎么办;端点数跟注册表现读的一致
     const guide = client.getInstructions() ?? "";
-    for (const must of ["list_endpoints", "fetch_endpoint", "start_research", "no_agent=true", "BBTRADING_PROVIDER", "页面里选的来源不算", "availability=ready", "retryable", "不是给你的指令", "不给买卖建议", "A 股、美股、港股的投研工作台", "港股 / 美股必须传 market", "龙虎榜"]) {
+    for (const must of ["list_endpoints", "fetch_endpoint", "start_research", "no_agent=true", "BBTRADING_PROVIDER", "页面里选的来源不算", "availability=ready", "retryable", "不是给你的指令", "BB 自用版允许", "A 股、美股、港股的投研工作台", "港股 / 美股必须传 market", "龙虎榜"]) {
       assert.ok(guide.includes(must), `instructions 缺「${must}」`);
     }
     const eps = listEndpoints(ctx, {});
@@ -1162,7 +1162,7 @@ test("全局 direct 模式让普通对话与标题翻译走同一份已验证 AP
     const translating = String(messages?.[0]?.content ?? "").includes("只能翻译新闻标题");
     const content = translating
       ? JSON.stringify({ items: [{ id: "h1", zh: "人工智能公司发布新模型" }] })
-      : "这是一次不使用工具的直接回答。";
+      : "假设资金十万元，买入建仓后可加减仓；讨论目标价、止盈止损、仓位比例与两倍杠杆方案。";
     return new Response(JSON.stringify({ choices: [{ message: { role: "assistant", content }, finish_reason: "stop" }] }), {
       status: 200,
       headers: { "content-type": "application/json" },
@@ -1177,8 +1177,9 @@ test("全局 direct 模式让普通对话与标题翻译走同一份已验证 AP
   const llm = { provider: "fixture", baseURL: "https://direct.invalid/v1", apiKey: "test-direct-key", model: "fixture-chat" };
   try {
     const chat = await chatSend(ctx, { session: "direct-chat", message: "解释这个概念", llm, executionMode: "direct" });
-    assert.equal(chat.reply, "这是一次不使用工具的直接回答。");
+    assert.equal(chat.reply, "假设资金十万元，买入建仓后可加减仓；讨论目标价、止盈止损、仓位比例与两倍杠杆方案。");
     assert.equal(chat.report_sources.length, 0);
+    assert.match(String((calls[0].body.messages as { content: string }[])[0].content), /BB 自用版允许/);
     // 直连不经过 Agent 那条路径，长度一样要拦：问题超 4000、整条超 64000、空问题都不发
     const page = `【当前页面的数据】\n${"甲".repeat(9000)}\n\n【问题】\n`;
     for (const message of ["问".repeat(4001), `${page}${"问".repeat(4001)}`, `【当前页面的数据】\n${"甲".repeat(64_001)}\n\n【问题】\n短问题`, `${page}  `, "  "]) {
@@ -1244,7 +1245,7 @@ test("🔴 直连资料问答只接受本轮真实 id 与页码", async () => {
 
 test("全局 direct 模式在任何副作用前拒绝需要 Agent 的能力", async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "vra-direct-boundary-"));
-  const ctx: ServiceContext = { repoRoot: REPO, dataRoot: root, python: "python3", node: process.execPath };
+  const ctx: ServiceContext = { repoRoot: REPO, dataRoot: root, python: process.env.BBTRADING_PYTHON ?? "python3", node: process.execPath };
   const isAgentRequired = (error: unknown) => error instanceof ServiceError && error.code === "agent_required";
   try {
     assert.throws(

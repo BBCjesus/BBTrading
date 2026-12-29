@@ -1,3 +1,4 @@
+import { BB_INVESTMENT_POLICY } from "./finance/investment_policy.ts";
 /**
  * 服务层(Phase 1 M3):把数据层与研究运行以纯函数 / 薄封装暴露给 MCP server 与 HTTP API。
  * 约束:输入全部闭合校验(代码白名单 / 市场枚举 / run_id · session 正则 / args 只允许注册表声明的键与原始类型);
@@ -1730,7 +1731,7 @@ export async function chatSend(
               "你在 BBTrading 的模型直连模式中回答一次性问题。",
               "不得声称调用了 Agent、工具、网络或持久记忆；只能根据本请求给出的内容作答。",
               "若提供了本地资料，使用资料时保留 [资料:<id> p.<页码>] 引用；没有页码写 p.-，没看到的不猜。",
-              "只报可核实信息、分析框架与概率；如用户询问操作建议，可结合已提供的数据与不确定性作答。",
+              BB_INVESTMENT_POLICY,
               "数字必须来自本轮资料或用户提供的内容；估算请写明计算依据。没有查到或无法核实的实时数据，要明确说明，不要编造，也不要把数字替换成占位符。",
             ].join("\n") },
             { role: "user", content: contextText ? `${contextText}\n\n---\n\n【问题】\n${message}` : message },

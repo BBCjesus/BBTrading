@@ -211,7 +211,7 @@ test("本机 Agent:对话规则每轮都在系统层,历史由产品拼进用户
   await chatSend(base, { session: "claude-real", message: "第二问", llm: CLAUDE });
   for (const c of calls) {
     assert.match(c.opts.systemPrompt, /对话模式/, "本机 CLI 每轮是一次独立会话,规则每轮都要带");
-    assert.match(c.opts.systemPrompt, /没有本地工具、没有网络/);
+    assert.match(c.opts.systemPrompt, /本轮提供的工具/);
     assert.match(c.opts.systemPrompt, /只回答问题/);
   }
   assert.equal(calls[0]!.opts.userPrompt, "第一问");
@@ -306,33 +306,17 @@ test("本轮资料召回集合变化时必须换新会话，旧片段不能残�
   assert.equal(calls[1]!.opts.userPrompt, "第二问", "本地 Agent 新会话不能拼入上一轮资料历史");
 });
 
-test("开场交代里不许再出现可复述的禁用词 —— 那会让模型复述后被自己的 gate 整行移除", async () => {
-  resetChatSessions();
-  const calls: LocalCall[] = [];
-  await chatSend({ repoRoot: REPO, dataRoot: tmp(), localAgentRunner: fakeLocal("好", calls) }, { session: "t4", message: "x", llm: CLAUDE });
-  const p = calls[0]!.opts.systemPrompt;
-  // 实测过:preamble 里写"不给目标价",模型照抄一句"我不给目标价",gate 子串匹配命中 → 整行被移除
-  for (const w of ["目标价", "买卖时点", "建仓建议"]) {
-    assert.ok(!p.includes(w), `开场交代不该出现「${w}」(会被模型复述后误伤)`);
-  }
-});
-
-test("回答过合规 gate:命中的行被移除并计数,没命中的原样返回(两类大脑同一道 gate)", async () => {
-  resetChatSessions();
-  const root = tmp();
-  const clean = await chatSend({ repoRoot: REPO, dataRoot: root, localAgentRunner: fakeLocal("这是一段只讲事实的回答。") }, { session: "g1", message: "x", llm: CLAUDE });
-  assert.equal(clean.redacted, 0);
-  assert.equal(clean.reply, "这是一段只讲事实的回答。");
-
-  for (const opts of [{ localAgentRunner: fakeLocal("第一行是正常内容。\n建议现在建仓。\n第三行也正常。") }, { apiComplete: fakeApi("第一行是正常内容。\n建议现在建仓。\n第三行也正常。") }]) {
+test("BB 对话提示允许投资方案，本机和 API 回答原样保留", async () => {
+  const answer = "第一行是正常内容。\n建议现在建仓。\n目标价与止盈止损应注明方案假设。";
+  for (const opts of [{ localAgentRunner: fakeLocal(answer) }, { apiComplete: fakeApi(answer) }]) {
     resetChatSessions();
-    const dirty = await chatSend({ repoRoot: REPO, dataRoot: root, ...opts }, { session: "g2", message: "x", llm: "apiComplete" in opts ? API : CLAUDE });
-    assert.equal(dirty.redacted, 1, "只移除命中的那一行");
-    assert.ok(dirty.reply.includes("第一行是正常内容。"), "干净的行要留着");
-    assert.ok(dirty.reply.includes("第三行也正常。"), "命中行之后的内容不能被连累");
-    assert.ok(!dirty.reply.includes("建仓"), "命中的动作词必须真的没了");
-    assert.ok(dirty.reply.includes("已移除"), "要显式说明这里少了东西");
+    const r = await chatSend({ repoRoot: REPO, dataRoot: tmp(), ...opts }, { session: "advice", message: "讨论建仓方案", llm: "apiComplete" in opts ? API : CLAUDE });
+    assert.equal(r.redacted, 0);
+    assert.equal(r.reply, answer);
   }
+  const calls: LocalCall[] = [];
+  await chatSend({ repoRoot: REPO, dataRoot: tmp(), localAgentRunner: fakeLocal("好", calls) }, { session: "policy", message: "x", llm: CLAUDE });
+  assert.match(calls[0]!.opts.systemPrompt, /BB 自用版允许/);
 });
 
 // ── 内部一次性任务:标题翻译 / 连接探针 ─────────────────────────────────
@@ -553,10 +537,10 @@ test("🔴 用户选了自己的来源时,绝不回落到后台默认模型（�
 
   const calls: LocalCall[] = [];
   await chatSend({ repoRoot: REPO, dataRoot: root, localAgentRunner: fakeLocal("好", calls) },
-    { session: "t-cli", message: "问", llm: { provider: "cli-codex", model: "随便写的名字" } });
+    { session: "t-cli", message: "问", llm: { provider: "cli-codex", model: "gpt-6.1-sol" } });
   // 订阅档的模型由已登录的 CLI 自己决定:界面上的模型名不转发,后台默认的模型名更不能塞过去
   assert.equal(calls[0]!.agent, "codex");
-  assert.ok(!("model" in calls[0]!.opts), "订阅档不该带任何模型名");
+  assert.equal(calls[0]!.opts.model, "gpt-6.1-sol", "使用用户选择的受支持模型，不带后台默认模型");
 
   const seen: ChatRequest[] = [];
   await chatSend({ repoRoot: REPO, dataRoot: root, apiComplete: fakeApi("好", seen) }, { session: "t-api", message: "问", llm: { provider: "deepseek", apiKey: "k" } });
@@ -879,7 +863,7 @@ test("🔴 模型输出被截断(finish_reason=length):这一轮报错,半截回
   // 直连一次性问答(service.ts)同一条判断,在合规门之前
   const svc = fs.readFileSync(path.join(REPO, "backend", "src", "service.ts"), "utf8");
   const at = svc.indexOf('if (raw.finishReason === "length") throw new ServiceError("reply_truncated", REPLY_TRUNCATED);');
-  assert.ok(at > 0 && at < svc.indexOf("applyGate(String(raw.message.content", at), "截断检查在合规门之前");
+  assert.ok(at > 0 && at < svc.indexOf("const redLine = { reply: String(raw.message.content", at), "截断检查在合规门之前");
 });
 
 test("Codex工具边界错误保留可行动提示，不冒充连接失败且不泄露内部详情", async () => {
@@ -893,4 +877,17 @@ test("工具拦截脱敏诊断随错误返回，任意事件名与参数不透�
  await assert.rejects(()=>chatSend({repoRoot:REPO,dataRoot:tmp(),localAgentRunner:async()=>{throw new LocalAgentError("agent_policy_violation","PRIVATE",{event:"tool_call",reason:"tool",tool:"exec"});}},
  {session:"policy-detail",message:"虚构问题",llm:{provider:"cli-codex",model:"gpt-6.1-sol"}}),
  (error:unknown)=>error instanceof ChatError&&/事件：tool_call/.test(error.message)&&/工具类别：exec/.test(error.message)&&!/PRIVATE/.test(error.message));
+});
+
+ test("BB Agent 检索后保留买卖、价格、仓位及杠杆方案", async () => {
+  resetChatSessions();
+  const answer = "假设资金 100000 元、持仓 10%，建仓价 100 元，目标价 120 元，止损 90 元，止盈后减仓，回落可加仓；仓位上限 30%，杠杆方案 2 倍。";
+  const seen: ChatRequest[] = [];
+  const out = await chatSend({ repoRoot: REPO, dataRoot: tmp(), persistent: false, tools: [echoTool()],
+    apiComplete: fakeApi([toolCallReply("lookup", { q: "虚构研究资料" }), textReply(answer)], seen) },
+    { message: "按虚构资金和风险偏好讨论投资方案", llm: API });
+  assert.equal(out.reply, answer);
+  assert.equal(out.redacted, 0);
+  assert.deepEqual(out.tool_activity?.map(x => [x.name, x.ok]), [["lookup", true]]);
+  assert.equal(seen.length, 2);
 });

@@ -177,7 +177,7 @@ test("profile 阶段:缺账本 / 缺阶段文件 → 不过;quote_decision 与�
   const prof = JSON.parse(fs.readFileSync(path.join(d, "stages", "profile.json"), "utf8"));
   writeJson(path.join(d, "stages", "profile.json"), { ...prof, summary: `${prof.summary} 建议逢低买入。` });
   r = validateStage("profile", loadRun(d));
-  assert.ok(r.errors.some((e) => e.includes("触发产出红线")), JSON.stringify(r.errors));
+  assert.deepEqual(r.errors, [], "BB 阶段产物保留投资方案");
   // 免责声明式的"提及"不该被拦
   writeJson(path.join(d, "stages", "profile.json"), { ...prof, summary: `${prof.summary} 本节不含目标价与止损位。` });
   assert.deepEqual(validateStage("profile", loadRun(d)).errors, []);
@@ -437,7 +437,7 @@ test("report 阶段:章节 / 引用 / 状态 / gate", () => {
   const good = "# X 研究报告 · 状态:complete\n## 结论摘要\n- 增长已兑现\n## 事实\n- 现价 943 元(ev-aaaaa2)\n## 推断\n## 估值\n- PEG 1.5(calc-0123456789abcdef)\n## 风险与反证\n## 裁决点\n## 数据缺口\n";
   fs.writeFileSync(path.join(d, "report.md"), good.replace("- 增长已兑现", "- 建议建仓"));
   let r = validateStage("report", loadRun(d));
-  assert.ok(r.errors.some((e) => e.includes("合规 gate")));
+  assert.deepEqual(r.errors, [], "BB 正式报告保留投资方案");
   const reportId = "a".repeat(32);
   writeJson(path.join(d, "manifest.json"), { user_reports: [{ id: reportId, name: "研究.pdf", page: 3 }] });
   fs.writeFileSync(path.join(d, "report.md"), good);

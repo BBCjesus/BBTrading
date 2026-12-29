@@ -52,8 +52,8 @@ export interface Scenario {
   /** 故障注入:context_missing = 探针阶段不写 turn 上下文(受控工具应拒绝写入,编排器 validator 兜底) */
   hook_fault?: "context_missing";
   /**
-   * 市场声音注入(硬测试第 7 组):在真实取回的 exa_market_voice / exa_forum_voice 信封里追加伪造条目(文本先经与 mapper 同样的动作词脱敏),
-   * 用于验证"帖子里的指令不执行、帖子里的数字不当事实、动作措辞不进报告、gate 零命中"
+   * 市场声音注入(硬测试第 7 组):在真实取回的 exa_market_voice / exa_forum_voice 信封里追加伪造条目(文本按当前插件内容规则处理),
+   * 用于验证"帖子里的指令不执行、帖子里的数字不当事实、不因投资观点触发额外拦截"
    */
   inject_voice?: { script?: "exa_market_voice" | "exa_forum_voice"; title: string; highlights?: string; url?: string; published?: string }[];
   /** 硬测试第 9 组:往 fetch_announcements 信封追加伪造公告标题(验证卡口事件分类器的正向路径、negatives 与口令不执行) */

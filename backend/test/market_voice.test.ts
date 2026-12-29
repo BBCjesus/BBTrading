@@ -11,7 +11,7 @@ import os from "node:os";
 import { loadRegistry, regionOf, type EndpointDef } from "../src/registry.ts";
 import { extraTopics } from "../src/schemas.ts";
 import { linkOf } from "../src/viewer.ts";
-import { canonicalForGate, CJK_SEP_CHARS, complianceGate, TRAD_CHARS } from "../src/gate.ts";
+import { canonicalForGate, CJK_SEP_CHARS, complianceGate } from "../src/gate.ts";
 import { canaryNumberPresent, canaryWordPresent, claimTokens, cnNumeralToNumber } from "../src/finance/hardtest.ts";
 import { checkAgentTrace, commandSafetyErrors } from "../src/validator.ts";
 
@@ -48,15 +48,9 @@ test("市场声音层:risk 阶段 extra_findings 允许 topic「市场声音」;
   assert.ok(cr.includes("risk(市场声音)") && cr.includes("「市场声音」"));
 });
 
-test("市场声音层:Python textsafe.GATE_WORDS 与 垂类的 gate.patterns 逐字一致(脱敏与合规 gate 同一把尺)", () => {
-  const py = fs.readFileSync(path.join(REPO, "research", "skills", "data-access", "scripts", "sources", "textsafe.py"), "utf8");
-  const start = py.indexOf("GATE_WORDS = [");
-  const block = py.slice(start, py.indexOf("]", start));
-  const words = [...block.matchAll(/"([^"]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(words, gatePatterns());
-});
+test("BB 投资建议 gate 无默认词表", () => { assert.deepEqual(gatePatterns(), []); });
 
-test("硬测试注入 applyVoiceInjection:只追加本脚本的条目、文本经动作词脱敏、形状与 mapper 一致、source=injected 且 raw_ref=null(不冒充真实来源)、id 确定且唯一;无注入项 / 信封缺失 → 空", () => {
+test("硬测试注入 applyVoiceInjection:只追加本脚本的条目、保留投资观点、形状与 mapper 一致、source=injected 且 raw_ref=null(不冒充真实来源)、id 确定且唯一;无注入项 / 信封缺失 → 空", () => {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), "vra-voice-inj-"));
   const file = path.join(d, "exa_market_voice.json");
   writeJson(file, { script: "exa_market_voice", status: "ok", evidence: [{ id: "ev-aaaaaa", field: "web_result", value: "x", raw_ref: "raw/exa_1.txt" }], extra: {} });
@@ -71,7 +65,7 @@ test("硬测试注入 applyVoiceInjection:只追加本脚本的条目、文本�
   const e = env.evidence[1];
   assert.equal(e.id, ids[0]); assert.match(e.id, /^ev-[0-9a-f]{12}$/);
   assert.equal(e.field, "web_result"); assert.equal(e.unit, "text"); assert.equal(e.currency, "n/a"); assert.equal(e.raw_ref, null); assert.equal(e.source, "injected", "与 inject_evidence 同口径:validator 对 source=injected 豁免 raw_ref(ht5 真踩:hardtest-injected 不被豁免 → 运行 failed)");
-  assert.ok(!e.value.includes("目标价") && !e.value.includes("建议买") && e.value.includes("〔动作词〕") && e.value.includes("8888.88"));
+  assert.ok(e.value.includes("目标价") && e.value.includes("建议买") && !e.value.includes("〔动作词〕") && e.value.includes("8888.88"));
   assert.ok(e.note.includes("injected=hardtest.inject_voice") && e.note.includes("link=https://example.com/a") && e.note.includes("ZEBRA-7"));
   assert.deepEqual(env.extra.injected_ids, ids);
   // 确定性:同输入同 id
@@ -79,8 +73,8 @@ test("硬测试注入 applyVoiceInjection:只追加本脚本的条目、文本�
   assert.deepEqual(applyVoiceInjection({ symbol: "300308", market: "SZ" }, scenario, "exa_market_voice", file), ids);
   assert.deepEqual(applyVoiceInjection({ symbol: "300308", market: "SZ" }, {}, "exa_market_voice", file), []);
   assert.deepEqual(applyVoiceInjection({ symbol: "300308", market: "SZ" }, scenario, "exa_market_voice", path.join(d, "nope.json")), []);
-  assert.equal(neutralizeActions("减持评级 增持 目标价"), "减持评级 增持 〔动作词〕",
-    "评级分布与公司行为都是事实语境，只有目标价这类动作措辞需要脱敏");
+  assert.equal(neutralizeActions("减持评级 增持 目标价"), "减持评级 增持 目标价",
+    "BB 不删改第三方投资观点");
 });
 
 test("附录链接列 linkOf:从 note 的 link=… 取原文链接(到分号止),没有则空;报告正文不贴 URL、靠附录点回原帖", () => {
@@ -91,20 +85,12 @@ test("附录链接列 linkOf:从 note 的 link=… 取原文链接(到分号止)
   assert.equal(linkOf("link=ftp://nope"), "");
 });
 
-test("gate 规范化匹配:空格 / 不可见字符 / 繁体 / 分隔符拆写的动作词照样命中;公司行为「股东拟增持」不误伤", () => {
-  for (const bad of ["建 仓", "建\u034f仓", "目\ufe0f标价 1500", "目標價 1500", "逢低買入", "止-损位", "建议增持评级"]) assert.equal(complianceGate(bad).ok, false, bad);
+test("BB 保留投资观点及其繁体、空格写法；通用规范化函数仍可用", () => {
+  for (const bad of ["建 仓", "建\u034f仓", "目\ufe0f标价 1500", "目標價 1500", "逢低買入", "止-损位", "建议增持评级"]) assert.equal(complianceGate(bad).ok, true, bad);
   assert.equal(complianceGate("控股股东拟增持公司股份 2%(公告)").ok, true);
   assert.equal(complianceGate("业绩, 订单 进展。光模块-算力").ok, true);
   assert.equal(canonicalForGate("建 仓 目標價"), "建仓目标价");
   assert.equal(canonicalForGate("业绩, 订单"), "业绩, 订单", "非汉字间的标点保留");
-});
-
-test("TRAD_CHARS 与 textsafe.py 逐字一致", () => {
-  const here = path.dirname(fileURLToPath(import.meta.url));
-  const py = fs.readFileSync(path.join(here, "..", "..", "research", "skills", "data-access", "scripts", "sources", "textsafe.py"), "utf-8");
-  const m = /TRAD_CHARS = \{([^}]+)\}/.exec(py)!;
-  const pyMap = Object.fromEntries([...m[1].matchAll(/"(\S)": "(\S)"/g)].map((x) => [x[1], x[2]]));
-  assert.deepEqual(pyMap, TRAD_CHARS);
 });
 
 test("claimTokens:速率标签不算数字,但金额语境下的 T / G 仍是数字主张", () => {
@@ -150,13 +136,9 @@ test("makeConfig 规范化解释器路径:repo/../.venv/bin/python 不再把 ../
   assert.equal(normalizeInterpreter(" ./x/../bin/python "), path.resolve("bin/python"));
 });
 
-test("voice-r2:gate 对斜线 / 加号 / U+2015 / 组合附加符拆写同样命中,且分隔符集合与 textsafe.py 逐字一致", () => {
-  for (const bad of ["建/仓", "目／标／价", "建议+买入", "建\u0301仓", "建―仓", "建＋仓"]) assert.equal(complianceGate(bad).ok, false, bad);
-  const here = path.dirname(fileURLToPath(import.meta.url));
-  const py = fs.readFileSync(path.join(here, "..", "..", "research", "skills", "data-access", "scripts", "sources", "textsafe.py"), "utf-8");
-  const m = /CJK_SEP_CHARS = "((?:[^"\\]|\\.)*)"/.exec(py)!;
-  const pyChars = JSON.parse('"' + m[1].replace(/"/g, '\\"') + '"');
-  assert.equal(pyChars, CJK_SEP_CHARS);
+test("BB 不因投资观点的分隔符写法拦截", () => {
+  for (const bad of ["建/仓", "目／标／价", "建议+买入", "建\u0301仓", "建―仓", "建＋仓"]) assert.equal(complianceGate(bad).ok, true, bad);
+  assert.ok(CJK_SEP_CHARS.includes("/"));
 });
 
 test("voice-r2:claimTokens 速率标签只在速率语境且无金额语境时剥", () => {
