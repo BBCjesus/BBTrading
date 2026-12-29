@@ -9,6 +9,7 @@ import { z } from "zod";
 
 import "../src/finance/register.ts"; // 数字判定的词表由插件注册
 import type { AssistantTool } from "../src/assistant_bridge.ts";
+import { chatSend as serviceChatSend } from "../src/service.ts";
 import { chatSend, resetChatSessions } from "../src/chat.ts";
 import type { ChatReply, ChatRequest } from "../src/engines/direct_transport.ts";
 import { FINANCE_GATE_LABELS } from "../src/finance/lexicon.ts";
@@ -195,7 +196,7 @@ const toolCall = (q: string): ChatReply => ({ message: { role: "assistant", cont
 const fakeApi = (steps: ChatReply[]) => { let n = 0; return async (_req: ChatRequest) => steps[Math.min(n++, steps.length - 1)]!; };
 const lookup: AssistantTool = { name: "lookup", description: "查", schema: z.object({ q: z.string() }).strict(), run: () => ({ ok: true, value: 32526887117 }) };
 
-test("对话:工具结果和用户消息算出处;只有开了闸门才核对,略去几处随结果带回", async () => {
+test("BB 对话:废弃 numberGate 参数不再替换数字，工具回执仍保留", async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "vra-gate-"));
   try {
     const answer = "余额 325.27 亿元，你说的成本 12.8 元，另一个数 66.6%。";
@@ -204,11 +205,13 @@ test("对话:工具结果和用户消息算出处;只有开了闸门才核对,�
       { message: "我的成本 12.8 元，查一下余额", llm: API });
     resetChatSessions();
     const on = await run(true, [toolCall("x"), textReply(answer)]);
-    assert.equal(on.numbers_masked, 1);
-    assert.equal(body(on), `余额 325.27 亿元，你说的成本 12.8 元，另一个数 ${NUMBER_MARK}。`);
-    // 没调工具:325.27 亿也没有出处了
+    assert.equal(on.numbers_masked, undefined);
+    assert.equal(on.reply, answer);
+    assert.deepEqual(on.tool_activity?.map(x => [x.name, x.ok]), [["lookup", true]]);
+    // 不调用工具时，也不恢复旧的逐数字替换。
     const noTool = await run(true, [textReply(answer)]);
-    assert.equal(noTool.numbers_masked, 2);
+    assert.equal(noTool.numbers_masked, undefined);
+    assert.equal(noTool.reply, answer);
     // 没开闸门(辩论、翻译等内部任务):原样
     const off = await run(undefined, [toolCall("x"), textReply(answer)]);
     assert.equal(off.reply, answer);
@@ -217,7 +220,7 @@ test("对话:工具结果和用户消息算出处;只有开了闸门才核对,�
   } finally { resetChatSessions(); fs.rmSync(root, { recursive: true, force: true }); }
 });
 
-test("对话:本机 Agent 经桥调的工具结果同样算出处;内部任务 skipGate 时不核对", async () => {
+test("BB 本机 Agent:桥接工具执行后保留数字，内部任务也保持原文", async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "vra-gate-"));
   try {
     const runner = async (_agent: string, opts: RunLocalAgentOptions) => {
@@ -232,29 +235,48 @@ test("对话:本机 Agent 经桥调的工具结果同样算出处;内部任务 s
     resetChatSessions();
     const r = await chatSend({ repoRoot: REPO, dataRoot: root, persistent: false, tools: [lookup], numberGate: true, localAgentRunner: runner as never },
       { message: "查一下", llm: { provider: "cli-claude" } });
-    assert.equal(body(r), `余额 325.27 亿元，另有 ${NUMBER_MARK}`);
+    assert.equal(r.reply, "余额 325.27 亿元，另有 88.8 亿元");
+    assert.equal(r.numbers_masked, undefined);
+    assert.deepEqual(r.tool_activity?.map(x => [x.name, x.ok]), [["lookup", true]]);
     const skip = await chatSend({ repoRoot: REPO, dataRoot: root, persistent: false, numberGate: true, skipGate: true, localAgentRunner: async () => "另有 88.8 亿元" },
       { message: "查一下", llm: { provider: "cli-claude" } });
     assert.equal(skip.reply, "另有 88.8 亿元");
   } finally { resetChatSessions(); fs.rmSync(root, { recursive: true, force: true }); }
 });
 
-test("对话:系统提示词里给过的数也算出处", async () => {
+test("BB 对话:提示词数字与回答数字均不触发旧的占位替换", async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "vra-gate-"));
   try {
     resetChatSessions();
     const r = await chatSend({ repoRoot: REPO, dataRoot: root, persistent: false, numberGate: true, preambleText: "本机共有 150 个端点。", apiComplete: fakeApi([textReply("一共 150 个端点、34 层")]) },
       { message: "有几个端点", llm: API });
-    assert.equal(body(r), `一共 150 个端点、${NUMBER_MARK} 层`);
+    assert.equal(r.reply, "一共 150 个端点、34 层");
+    assert.equal(r.numbers_masked, undefined);
   } finally { resetChatSessions(); fs.rmSync(root, { recursive: true, force: true }); }
 });
 
-test("服务层:用户对话的三条路都开闸门,提示词里先说明会核对", () => {
-  const src = (f: string) => fs.readFileSync(path.join(REPO, "backend", "src", f), "utf8");
-  const service = src("service.ts");
-  assert.match(service, /numberGate: true,/, "普通对话和 Agent 共用的 chatOptions 要开闸门");
-  assert.match(service, /gateNumbers\(redLine\.reply, \[contextText \?\? "", message\]\)/, "模型直连那条路自己核对");
-  for (const f of ["light_chat.ts", "assistant_turn.ts"]) assert.match(src(f), /\$\{NUMBER_GATE_RULE\}/, f);
-  assert.match(service, /NUMBER_GATE_RULE,\n/);
-  assert.match(src("light_chat.ts"), /"numberGate">/, "普通对话要把开关透传给 chatSend");
+test("BB 模型直答:保留具体数字方案，不触发旧数字门或额外模型重写", async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "bb-direct-number-"));
+  const answer = "假设资金 100000 元，建仓价 100 元，目标价 120 元，止损 90 元，仓位 30%，杠杆 2 倍。";
+  const oldFetch = globalThis.fetch;
+  let calls = 0;
+  fs.mkdirSync(path.join(root, "providers"));
+  fs.writeFileSync(path.join(root, "providers", "fixture.json"), JSON.stringify({
+    id: "fixture", name: "Fixture", base_url: "https://api.fixture.invalid/v1", env_key: "FIXTURE_API_KEY", default_model: "fixture-chat",
+    direct: { supported: true, structured_output: "server_schema", verified_at: "2026-10-07" },
+  }));
+  globalThis.fetch = (async () => {
+    calls++;
+    return new Response(JSON.stringify({ choices: [{ message: { role: "assistant", content: answer }, finish_reason: "stop" }] }),
+      { status: 200, headers: { "content-type": "application/json" } });
+  }) as typeof fetch;
+  try {
+    const result = await serviceChatSend({ repoRoot: REPO, dataRoot: root, python: "unused", node: process.execPath }, {
+      session: "numeric-plan", message: "用虚构数据讨论投资方案", executionMode: "direct",
+      llm: { provider: "fixture", baseURL: "https://api.fixture.invalid/v1", apiKey: "fixture-key", model: "fixture-chat" },
+    });
+    assert.equal(result.reply, answer);
+    assert.equal(result.redacted, 0);
+    assert.equal(calls, 1);
+  } finally { globalThis.fetch = oldFetch; fs.rmSync(root, { recursive: true, force: true }); }
 });
