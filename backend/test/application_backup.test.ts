@@ -115,6 +115,7 @@ test("账户损坏、重复币种及非整数金额在导出和恢复前拒绝�
 
 test("感悟纪律和账户列宽进入浏览器备份，自动计划和模型配置排除，未完成恢复不会超时解锁",()=>{
  const ctx=context();write(ctx,"newspaper/schedule.json",{enabled:true,hours:1,anchor:"06:00"});write(ctx,"newspaper/schedule-state.json",{lastEnd:1});
+ for(const edition of ['daily','weekly']){write(ctx,`newspaper/${edition}-schedule.json`,{enabled:true,time:'09:00',...(edition==='weekly'?{weekday:0}:{})});write(ctx,`newspaper/${edition}-schedule-state.json`,{lastEnd:1});}
  const snapshot=fixture();snapshot.localStorage={"bb-investment-workspace:reflection-discipline:v1":JSON.stringify({reflection:"虚构感悟",discipline:"虚构纪律"}),"bbtrading-account-flow-columns-v1:binance":"[228,104,104,120,144]","bb-market-collapsed-其他":"true"} as any;
  const value=exportApplicationBackup(ctx,snapshot);assert.deepEqual(value.browser.localStorage,snapshot.localStorage);assert.equal(value.business.files.length,0);
  const job=prepareRestore(ctx,value,fixture()),file=path.join(ctx.dataRoot,"application-backups/operation-"+job.id+".json"),record=JSON.parse(fs.readFileSync(file,"utf8"));record.createdAt="2020-01-01T00:00:00Z";fs.writeFileSync(file,JSON.stringify(record));
@@ -132,7 +133,7 @@ test("恢复期间账户等写入拒绝，备份接口仍需鉴权且可显式�
  try{
   assert.equal((await fetch(base+"/application-backup/status")).status,401);
   const prepare=await post("/application-backup/prepare",{snapshot:exportApplicationBackup(c,fixture()),current:fixture()});assert.equal(prepare.status,200);const job=await prepare.json() as {id:string};
-  for(const route of ["/accounts","/watch-board","/newspaper/generate","/newspaper/plan"])assert.equal((await post(route,{})).status,409,route);
+  for(const route of ["/accounts","/watch-board","/newspaper/generate","/newspaper/plan","/newspaper/plan/daily","/newspaper/plan/weekly"])assert.equal((await post(route,{})).status,409,route);
   assert.equal(readAccounts(c.dataRoot).accounts[0]!.monthlyProfits[0]!.profit,321);
   assert.equal((await post("/application-backup/rollback",{id:job.id})).status,200);assert.equal(restoreLocked(c),false);
  }finally{server.closeAllConnections();await new Promise<void>(resolve=>server.close(()=>resolve()));}

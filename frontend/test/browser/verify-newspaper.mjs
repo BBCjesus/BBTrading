@@ -67,7 +67,7 @@ try {
 
   await send('Page.navigate',{url:`http://127.0.0.1:${server.address().port}/newspaper.html`});await delay(500);
   assert.equal(await evaluate("document.querySelector('[aria-label=自动出刊]').checked"),false);
-  assert.equal(await evaluate("document.querySelector('[aria-label=出刊周期]').options.length"),6);
+  assert.equal(await evaluate("document.querySelector('[aria-label=出刊周期]').options.length"),5);
   assert.equal(await evaluate("window.paperTest.posts"),0);
   await evaluate("window.confirm=()=>false;document.querySelector('[aria-label=自动出刊]').click()");await settled();
   assert.equal(await evaluate("window.paperTest.plan.enabled"),false);
@@ -90,15 +90,42 @@ try {
   assert.equal(await evaluate("document.querySelector('[role=alert]').textContent.includes('agent_timeout')"),true);
   assert.equal(await evaluate("document.querySelector('[role=alert]').classList.contains('text-destructive')"),true);
   const failedPosts=await evaluate('window.paperTest.posts');await delay(2200);assert.equal(await evaluate('window.paperTest.posts'),failedPosts);
+  assert.match(await evaluate("document.querySelector('[role=alert]').textContent"),/上次出刊失败/);
+  await click('关闭此提示');assert.equal(await evaluate("document.querySelector('[role=alert]')"),null);
+  await evaluate("sessionStorage.setItem('synthetic-active-task',JSON.stringify(window.paperTest.task))");await send('Page.reload');await delay(400);
+  assert.equal(await evaluate("document.querySelector('[role=alert]')"),null);
+  await evaluate("sessionStorage.setItem('synthetic-active-task',JSON.stringify({id:'new-synthetic-quota-failure',edition:'hourly',state:'failed',startedAt:Date.now(),errorCode:'agent_quota',message:'出刊模型的额度或调用频率受限。'}))");await send('Page.reload');await delay(400);
+  assert.match(await evaluate("document.querySelector('[role=alert]').textContent"),/上次出刊失败/);
+  assert.match(await evaluate("document.querySelector('[role=alert]').textContent"),/不代表当前额度状态/);
+  await click('关闭此提示');await evaluate("sessionStorage.removeItem('synthetic-active-task')");
   for(const name of ['日报','周报']) {
     await click(name);
     assert.equal(await evaluate("document.querySelector('[aria-label=自动出刊]')"),null);
     assert.equal(await evaluate("document.querySelector('[aria-label=出刊周期]')"),null);
+    assert.equal(await evaluate(`document.querySelector('[aria-label=${name}自动出刊]').checked`),false);
+    assert.equal(await evaluate(`document.querySelector('[aria-label=${name}出刊时间]').options.length`),24);
+    await evaluate(`(()=>{const input=document.querySelector('[aria-label=${name}出刊时间]');input.value='10:00';input.dispatchEvent(new Event('change',{bubbles:true}));})()`);await settled();
+    if(name==='周报'){await evaluate("(()=>{const input=document.querySelector('[aria-label=周报出刊星期]');input.value='5';input.dispatchEvent(new Event('change',{bubbles:true}));})()");await settled();}
+    await evaluate(`window.confirm=()=>true;document.querySelector('[aria-label=${name}自动出刊]').click()`);await settled();
+    assert.equal(await evaluate(`document.querySelector('[aria-label=${name}自动出刊]').checked`),true);
     assert.ok(await evaluate("[...document.querySelectorAll('button')].some(x=>x.textContent==='手动选择范围')"));
     await click('手动选择范围');assert.equal(await evaluate("Boolean(document.querySelector('dialog[open]'))"),true);await click('取消');
   }
   await click('时报');assert.equal(await evaluate("document.querySelector('[aria-label=出刊周期]').value"),'2');
+  await evaluate("document.querySelector('[aria-label=自动出刊]').click()");await settled();
+  assert.equal(await evaluate('window.paperTest.plan.enabled&&window.paperTest.fixed.daily.enabled&&window.paperTest.fixed.weekly.enabled'),true);
+  assert.match(await evaluate('document.body.textContent'),/下次自动出刊：2026-12-23 18:00/);
+  await range();await click('确认生成');assert.equal(await evaluate('window.paperTest.plan.enabled&&window.paperTest.fixed.daily.enabled&&window.paperTest.fixed.weekly.enabled'),true);
+  await send('Page.reload');await delay(400);await click('日报');assert.equal(await evaluate("document.querySelector('[aria-label=日报自动出刊]').checked"),true);assert.equal(await evaluate("document.querySelector('[aria-label=日报出刊时间]').value"),'10:00');
+  await click('周报');assert.equal(await evaluate("document.querySelector('[aria-label=周报自动出刊]').checked"),true);assert.equal(await evaluate("document.querySelector('[aria-label=周报出刊星期]').value"),'5');assert.equal(await evaluate('window.paperTest.posts'),0);
+  await evaluate("sessionStorage.setItem('synthetic-active-task',JSON.stringify({id:'synthetic-running',edition:'daily',state:'generating',startedAt:Date.now(),message:'虚构日报正在编写'}))");
+  await send('Page.reload');await delay(400);
+  assert.equal(await evaluate("[...document.querySelectorAll('button')].some(x=>x.textContent==='正在出刊…')"),false);
+  await click('日报');assert.equal(await evaluate("[...document.querySelectorAll('button')].some(x=>x.textContent==='正在出刊…')"),true);
+  await click('时报');assert.equal(await evaluate("[...document.querySelectorAll('button')].some(x=>x.textContent==='手动选择范围')"),true);
+  await click('手动选择范围');assert.match(await evaluate("document.querySelector('[role=alert]').textContent"),/日报.*正在出刊/);
+  await click('周报');assert.equal(await evaluate("[...document.querySelectorAll('button')].some(x=>x.textContent==='正在出刊…')"),false);assert.equal(await evaluate('window.paperTest.posts'),0);
   assert.deepEqual(browserErrors,[]);
-  const report={defaultOff:true,sixCycles:true,enableRequiresConfirmation:true,enableDoesNotGenerate:true,persistence:true,cycleDoesNotEnable:true,cancelDoesNotGenerate:true,rangeTimezone:true,manualSubmission:true,deduplication:true,visibleFailureCode:true,noAutomaticRetry:true,syntheticOnly:true,browserErrors};
+  const report={defaultOff:true,fiveHourlyCycles:true,independentDailyWeekly:true,weeklyDaySelection:true,threePlansTogether:true,manualPreservesPlans:true,editionScopedProgress:true,otherEditionBusyNotice:true,historicalFailureLabel:true,dismissFailurePersists:true,newFailureStillShown:true,enableRequiresConfirmation:true,enableDoesNotGenerate:true,persistence:true,cycleDoesNotEnable:true,cancelDoesNotGenerate:true,rangeTimezone:true,manualSubmission:true,deduplication:true,visibleFailureCode:true,noAutomaticRetry:true,syntheticOnly:true,browserErrors};
   await fs.writeFile(path.join(artifacts,'report.json'),JSON.stringify(report,null,2));console.log(JSON.stringify(report));
 }finally{socket?.close();child.kill();await new Promise(resolve=>server.close(resolve));}

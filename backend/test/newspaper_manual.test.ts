@@ -7,6 +7,7 @@ import { createApiServer } from "../src/api.ts";
 import { generateNewspaper, newspaperBusy, readNewspaper, newspaperEvidence } from "../src/finance/newspaper.ts";
 import type { newsData } from "../src/finance/news_hub.ts";
 import { LocalAgentError } from "../src/local_agent_runtime.ts";
+import { saveNewspaperPlan, saveFixedNewspaperPlan, tickNewspaperPlan, readNewspaperPlan, fixedNewspaperPeriod } from "../src/finance/newspaper_plan.ts";
 const repoRoot=path.resolve(import.meta.dirname,"../.."),root=path.join(repoRoot,".local/newspaper-manual-verification");fs.mkdirSync(root,{recursive:true});
 const now=Date.parse("2026-12-23T14:00:00+08:00");
 function fixture(configured=true){const dataRoot=fs.mkdtempSync(path.join(root,"case-"));if(configured){fs.mkdirSync(path.join(dataRoot,"newspaper"));fs.writeFileSync(path.join(dataRoot,"newspaper/model.json"),JSON.stringify({provider:"cli-codex",model:"gpt-6.1-sol"}));}return {repoRoot,dataRoot};}
@@ -41,6 +42,19 @@ test("长自定义时段仍限制抽样材料数量，避免无界模型输入",
  assert.equal(newspaperEvidence(values,{id:'synthetic',edition:'hourly',start,end:now}).length,120);
 });
 
+test('手动范围不改自动计划，自动到期复用相同范围刊物，周报任意星期仍取下周一日历',async()=>{
+ const ctx=fixture();saveNewspaperPlan(ctx,{enabled:true,hours:4,anchor:'06:00'},true,now-3600000);saveFixedNewspaperPlan(ctx,'daily',{enabled:true,time:'09:00'},true,now-3600000);
+ const before=readNewspaperPlan(ctx,now);let calls=0;
+ const deps={now,loadNews,write:async()=>{calls++;return content();}};
+ generateNewspaper(ctx,'hourly',{...deps,range:{start:'2026-12-23T10:00:00+08:00',end:'2026-12-23T14:00:00+08:00'}});await done(ctx);
+ tickNewspaperPlan(ctx,{now,canStart:()=>true,busy:()=>newspaperBusy(ctx),generate:slot=>generateNewspaper(ctx,slot.edition,{...deps,slot,automatic:true})});
+ assert.equal(calls,1);assert.deepEqual(readNewspaperPlan(ctx,now).plan,before.plan);assert.deepEqual(readNewspaperPlan(ctx,now).daily.plan,before.daily.plan);assert.equal(readNewspaper(ctx).issues.length,1);
+ const weekly=fixture(),end=Date.parse('2026-12-25T10:00:00+08:00');let calendarDate='';
+ const slot=fixedNewspaperPeriod({enabled:true,time:'10:00',weekday:5},'weekly',end);
+ generateNewspaper(weekly,'weekly',{now:end,slot,automatic:true,loadNews:async(root,query)=>{if(query.mode==='calendar'){calendarDate=query.date;return {items:[],sources:[{source:'虚构日历',ok:true}],note:'',fetched_at:end};}return loadNews(root,query);},write:async()=>content()});
+ assert.equal((await done(weekly)).manual?.state,'completed');assert.equal(calendarDate,'2026-12-28');
+});
+
 test("拒绝非法刊物或缺少独立出刊配置，读取刊物不会调用模型",()=>{
  const ctx=fixture(false);let calls=0;
  assert.throws(()=>generateNewspaper(ctx,"shell",{now,loadNews,write:async()=>{calls++;return content();}}));
@@ -53,6 +67,7 @@ test("一次点击只生成本期，重复点击去重，状态可反复读取�
  const first=generateNewspaper(ctx,"hourly",deps),second=generateNewspaper(ctx,"hourly",deps);
  assert.equal(first.task.id,second.task.id);assert.equal(second.started,false);assert.equal(newspaperBusy(ctx),true);
  assert.throws(()=>generateNewspaper(ctx,"daily",deps),/已有出刊任务/);
+ assert.throws(()=>generateNewspaper(ctx,'hourly',{...deps,range:{start:'2026-12-23T08:00:00+08:00',end:'2026-12-23T10:00:00+08:00'}}),/已有出刊任务/);
  for(let i=0;i<5;i++)readNewspaper(ctx);
  await new Promise(resolve=>setTimeout(resolve,10));assert.equal(calls,1);release();
  const result=await done(ctx);assert.equal(result.manual?.state,"completed");assert.equal(result.issues.length,1);assert.equal(newspaperBusy(ctx),false);
@@ -85,4 +100,20 @@ test("HTTP入口按显式POST出刊，拒绝非法类型及模型覆盖",async()
   assert.equal((await post("/newspaper/generate",{edition:"invalid"})).status,400);
   assert.equal((await post("/newspaper/generate",{edition:"hourly",model:"injected"})).status,400);
  }finally{release();await done(ctx);server.closeAllConnections();await new Promise<void>(resolve=>server.close(()=>resolve()));}
+});
+
+test('HTTP可独立保存三套自动计划，不生成刊物且拒绝非法星期和模型覆盖',async()=>{
+ const ctx=fixture(),token='synthetic-independent-plan-token';const server=createApiServer({...ctx,python:'unused',node:process.execPath},{token});await new Promise<void>(resolve=>server.listen(0,'127.0.0.1',resolve));
+ const base='http://127.0.0.1:'+(server.address() as {port:number}).port;
+ const post=(route:string,body:unknown)=>fetch(base+route,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(body)});
+ try{
+  assert.equal((await fetch(base+'/newspaper/plan')).status,401);
+  assert.equal((await post('/newspaper/plan',{enabled:true,hours:4,anchor:'06:00'})).status,200);
+  assert.equal((await post('/newspaper/plan/daily',{enabled:true,time:'09:00'})).status,200);
+  const response=await post('/newspaper/plan/weekly',{enabled:true,time:'22:00',weekday:0});assert.equal(response.status,200);const plans=await response.json() as ReturnType<typeof readNewspaperPlan>;
+  assert.equal(plans.plan.hours,4);assert.equal(plans.plan.enabled,true);assert.equal(plans.daily.plan.enabled,true);assert.equal(plans.weekly.plan.enabled,true);
+  assert.equal((await post('/newspaper/plan/weekly',{enabled:true,time:'22:00',weekday:7})).status,400);
+  assert.equal((await post('/newspaper/plan/daily',{enabled:true,time:'09:00',model:'injected'})).status,400);
+  assert.equal(readNewspaper(ctx).issues.length,0);assert.equal(readNewspaper(ctx).manual,null);
+ }finally{server.closeAllConnections();await new Promise<void>(resolve=>server.close(()=>resolve()));}
 });

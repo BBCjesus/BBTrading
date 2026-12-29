@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { newsJson } from "@/components/NewsHub";
 import { Link, useSearchParams } from "react-router-dom";
-import { backend, type NewspaperGeneration, type NewspaperPlanInfo } from "@/lib/backend";
+import { backend, type NewspaperGeneration, type NewspaperPlanInfo, type FixedNewspaperPlan } from "@/lib/backend";
 import { NewspaperRangeDialog } from "@/components/NewspaperRangeDialog";
 import { CODEX_MODEL_CHOICES } from "@/lib/ai-models";
 import { type Edition, type NewspaperIssue } from "@/data/newspaper";
@@ -12,6 +12,7 @@ const editions: { id: Edition; name: string }[] = [
   { id: "weekly", name: "周报" },
 ];
 const autoNoticeKey = "bb-newspaper-auto-notice:v1";
+const dismissedFailureKey = "bb-newspaper-dismissed-failure:v1";
 
 export function NewspaperDesk() {
   const [params, setParams] = useSearchParams();
@@ -21,6 +22,9 @@ export function NewspaperDesk() {
   const [manual, setManual] = useState<NewspaperGeneration | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [generationError, setGenerationError] = useState("");
+  const [dismissedFailure, setDismissedFailure] = useState(() => {
+    try { return sessionStorage.getItem(dismissedFailureKey) ?? ""; } catch { return ""; }
+  });
   const [plan,setPlan]=useState<NewspaperPlanInfo|null>(null);
   const [choosingRange,setChoosingRange]=useState(false),[savingCycle,setSavingCycle]=useState(false);
   const running = manual?.state === "collecting" || manual?.state === "generating";
@@ -68,8 +72,14 @@ export function NewspaperDesk() {
   const edition = editions.find(item => item.id === params.get("edition")) ?? editions[0]!;
   const available = issues.filter(item => item.edition === edition.id);
   const issue = available.find(item => item.id === params.get("issue")) ?? available[0];
+  const fixed = edition.id === 'hourly' ? null : plan?.[edition.id];
+  const schedule = edition.id === 'hourly' ? plan : fixed;
+  const currentTask = manual?.edition === edition.id ? manual : null;
+  const visibleTask = currentTask?.state === 'failed' && currentTask.id === dismissedFailure ? null : currentTask;
+  const currentRunning = running && Boolean(currentTask);
 
   function openEdition(id: Edition, issueId?: string) {
+    setGenerationError("");
     const next = new URLSearchParams(params);
     next.set("edition", id);
     if (issueId) next.set("issue", issueId);
@@ -113,6 +123,16 @@ export function NewspaperDesk() {
     finally{setSavingCycle(false);}
   }
 
+  async function changeFixedPlan(kind:'daily'|'weekly',change:Partial<FixedNewspaperPlan>){
+    if(!plan||running||submitting||savingCycle||!configured)return;
+    const next={...plan[kind].plan,...change};
+    if(change.enabled===true&&!window.confirm(`开启后将${kind==='daily'?'每天':'每周'}调用出刊AI，消耗模型额度。首次自动出刊：${plan[kind].nextTime}（北京时间）。与时报及手动生成独立；已有出刊任务时顺延执行，不立即补刊。是否开启？`))return;
+    setSavingCycle(true);setGenerationError('');
+    try{setPlan(await backend.saveFixedNewspaperPlan(kind,next));}
+    catch(error){setGenerationError(error instanceof Error?error.message:'计划保存失败，请重试。');}
+    finally{setSavingCycle(false);}
+  }
+
   return <section className="glass overflow-hidden" aria-label="报纸">
     <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-3 border-b border-border px-4 py-3">
       <div role="group" aria-label="刊物类型" className="flex gap-2">
@@ -124,9 +144,17 @@ export function NewspaperDesk() {
       <Link className="text-xs text-primary hover:underline" to="/settings/ai?type=newspaper">配置出刊 AI</Link>
       {edition.id==='hourly'&&<>
         <label className="flex items-center gap-2 text-xs text-muted-foreground"><input type="checkbox" role="switch" aria-label="自动出刊" checked={plan?.plan.enabled??false} disabled={!plan||!configured||running||submitting||savingCycle} onChange={event=>void toggleAutomatic(event.target.checked)} className="accent-primary"/>自动出刊</label>
-        <label className="flex items-center gap-2 text-xs text-muted-foreground">出刊周期<select aria-label="出刊周期" className="rounded border border-border bg-background px-2 py-1.5" disabled={!plan||running||submitting||savingCycle} value={plan?.plan.hours??6} onChange={event=>void changeCycle(Number(event.target.value))}>{[1,2,4,6,12,24].map(hours=><option key={hours} value={hours}>{hours}小时</option>)}</select></label>
+        <label className="flex items-center gap-2 text-xs text-muted-foreground">出刊周期<select aria-label="出刊周期" className="rounded border border-border bg-background px-2 py-1.5" disabled={!plan||running||submitting||savingCycle} value={plan?.plan.hours??6} onChange={event=>void changeCycle(Number(event.target.value))}>{[1,2,4,6,12,...(plan?.plan.hours===24?[24]:[])].map(hours=><option key={hours} value={hours}>{hours}小时{hours===24?'（旧日报计划）':''}</option>)}</select></label>
       </>}
-      <button type="button" disabled={!configured || !plan || submitting || running || savingCycle} onClick={() => {setGenerationError("");setChoosingRange(true);}} className="rounded border border-primary px-3 py-1.5 text-sm text-primary disabled:opacity-50">{submitting ? "正在提交…" : running ? "正在出刊…" : "手动选择范围"}</button>
+      {edition.id!=='hourly'&&<>
+        <label className="flex items-center gap-2 text-xs text-muted-foreground"><input type="checkbox" role="switch" aria-label={`${edition.name}自动出刊`} checked={fixed?.plan.enabled??false} disabled={!fixed||!configured||running||submitting||savingCycle} onChange={event=>void changeFixedPlan(edition.id as 'daily'|'weekly',{enabled:event.target.checked})} className="accent-primary"/>{edition.name}自动出刊</label>
+        {edition.id==='weekly'&&<label className="flex items-center gap-2 text-xs text-muted-foreground">每周<select aria-label="周报出刊星期" className="rounded border border-border bg-background px-2 py-1.5" disabled={!fixed||running||submitting||savingCycle} value={fixed?.plan.weekday??0} onChange={event=>void changeFixedPlan('weekly',{weekday:Number(event.target.value)})}>{['周日','周一','周二','周三','周四','周五','周六'].map((day,index)=><option key={day} value={index}>{day}</option>)}</select></label>}
+        <label className="flex items-center gap-2 text-xs text-muted-foreground">北京时间<select aria-label={`${edition.name}出刊时间`} className="rounded border border-border bg-background px-2 py-1.5" disabled={!fixed||running||submitting||savingCycle} value={fixed?.plan.time??(edition.id==='daily'?'09:00':'22:00')} onChange={event=>void changeFixedPlan(edition.id as 'daily'|'weekly',{time:event.target.value})}>{Array.from({length:24},(_,hour)=>`${String(hour).padStart(2,'0')}:00`).map(time=><option key={time} value={time}>{time}</option>)}</select></label>
+      </>}
+      <button type="button" disabled={!configured || !plan || submitting || currentRunning || savingCycle} onClick={() => {
+        if(running){setGenerationError(`${editions.find(item=>item.id===manual?.edition)?.name??'其他刊物'}正在出刊，请等待完成后再提交本刊范围；自动计划保持不变。`);return;}
+        setGenerationError("");setChoosingRange(true);
+      }} className="rounded border border-primary px-3 py-1.5 text-sm text-primary disabled:opacity-50">{submitting ? "正在提交…" : currentRunning ? "正在出刊…" : "手动选择范围"}</button>
       {issue && <label className="flex items-center gap-2 text-xs text-muted-foreground">
         往期
         <select className="rounded border border-border bg-background px-2 py-1.5 text-foreground"
@@ -137,13 +165,20 @@ export function NewspaperDesk() {
         </select>
       </label>}
     </div>
-    {(!configured||manual||(generationError&&!choosingRange))&&<div className="space-y-2 px-4 py-2 text-xs text-muted-foreground">
+    <p className="px-4 pt-2 text-xs text-muted-foreground">三种刊物自动计划与手动范围独立；任务依次执行，同类型同范围不重复出刊。{schedule&&` ${schedule.plan.enabled?'下次自动出刊：'+schedule.nextTime:'本刊自动出刊未开启'}（北京时间）。`}</p>
+    {(!configured||visibleTask||(generationError&&!choosingRange))&&<div className="space-y-2 px-4 py-2 text-xs text-muted-foreground">
       {!configured && <p>请先配置并保存出刊 AI，不会自动使用投研 AI。</p>}
-      {manual && <p role={manual.state === "failed" ? "alert" : "status"} className={manual.state === "failed" ? "rounded border border-destructive/40 bg-destructive/5 p-2 text-destructive" : ""}>
-        {manual.message}{manual.errorCode && <span className="ml-2">（错误类别：{manual.errorCode}）</span>}
+      {visibleTask && <p role={visibleTask.state === "failed" ? "alert" : "status"} className={visibleTask.state === "failed" ? "rounded border border-destructive/40 bg-destructive/5 p-2 text-destructive" : ""}>
+        {visibleTask.state === 'failed' && <span className="mb-1 block">上次出刊失败 · 尝试开始于 {new Date(visibleTask.startedAt).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false})}（北京时间）</span>}
+        {edition.name}：{visibleTask.message}{visibleTask.errorCode && <span className="ml-2">（错误类别：{visibleTask.errorCode}）</span>}
+        {visibleTask.errorCode === 'agent_quota' && <span className="mt-1 block">这是上次调用结果，不代表当前额度状态。额度恢复后可手动重试，或等待下次自动出刊。</span>}
+        {visibleTask.state === 'failed' && <button type="button" className="ml-3 underline" onClick={() => {
+          setDismissedFailure(visibleTask.id);
+          try { sessionStorage.setItem(dismissedFailureKey,visibleTask.id); } catch { /* Dismissal still works in memory. */ }
+        }}>关闭此提示</button>}
       </p>}
       {generationError && !choosingRange && <p role="alert">{generationError}</p>}
-      {manual?.state === "completed" && manual.issueId && <button type="button" className="text-primary" onClick={() => openEdition(manual.edition, manual.issueId)}>查看本期</button>}
+      {currentTask?.state === "completed" && currentTask.issueId && <button type="button" className="text-primary" onClick={() => openEdition(currentTask.edition, currentTask.issueId)}>查看本期</button>}
     </div>}
     {choosingRange&&<NewspaperRangeDialog edition={edition.id} hours={plan?.plan.hours??6} busy={submitting} error={generationError} close={()=>setChoosingRange(false)} generate={generate}/>}
     {issue ? <article className="max-w-[88rem] space-y-6 px-4 py-5" aria-labelledby="issue-heading">
