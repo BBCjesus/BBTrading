@@ -188,6 +188,11 @@ def em_get(url: str, params: Optional[dict] = None, headers: Optional[dict] = No
     """东财统一入口:跨进程串行(锁覆盖整个请求)+ 会话复用 + UA/Referer;403 不重试。
     先按系统代理设置请求,遇连接类错误再直连重试一次(东财单域经代理常断连);每次重试同样排队。"""
     import requests
+    from urllib.parse import urlsplit
+
+    # The public stock selector is a basic domestic feature: never inherit proxies.
+    if urlsplit(url).hostname == 'searchapi.eastmoney.com':
+        return _em_serial(lambda: _em_session(False).get(url, params=params, headers=headers, timeout=timeout))
 
     try:
         return _em_serial(lambda: _em_session(True).get(url, params=params, headers=headers, timeout=timeout))

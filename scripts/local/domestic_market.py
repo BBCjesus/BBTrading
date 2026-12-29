@@ -17,6 +17,39 @@ FUTURE_IDS = {'GC': '101.GC00Y', 'SI': '101.SI00Y', 'BZ': '112.B00Y'}
 US_INDICES = {'usIXIC': '.IXIC', 'usDJI': '.DJI', 'SPX': '.INX', 'NDX': '.NDX'}
 
 
+def sina_minute_chart(spec, period, get):
+    """Unadjusted A-share/index minute candles from one complete Sina response."""
+    key, _, group, _ = spec
+    scales = {'intraday': 1, 'five': 5, 'm15': 15, 'h1': 60}
+    if group != 'A股' or period not in scales or not re.fullmatch(r'(?:sh|sz|bj)\d{6}', key):
+        raise ValueError('No verified Sina minute mapping')
+    response = get('https://quotes.sina.cn/cn/api/jsonp_v2.php/=/CN_MarketDataService.getKLineData?' + urlencode({
+        'symbol': key, 'scale': scales[period], 'ma': 'no', 'datalen': 1023 if period == 'five' else 300,
+    }))
+    text = response.text.strip()
+    if '=(' not in text or not text.endswith(');'):
+        raise ValueError('Invalid Sina minute envelope')
+    rows = json.loads(text.split('=(', 1)[1][:-2])
+    if not isinstance(rows, list) or not 1 < len(rows) <= 1970:
+        raise ValueError('Empty or invalid Sina minute history')
+    bars = []
+    previous = None
+    for row in rows:
+        if not isinstance(row, dict):
+            raise ValueError('Invalid Sina minute row')
+        stamp = datetime.strptime(row['day'], '%Y-%m-%d %H:%M:%S').replace(tzinfo=ZoneInfo('Asia/Shanghai')).timestamp()
+        values = [number(row.get(field)) for field in ('open', 'close', 'low', 'high', 'volume')]
+        if (any(value is None for value in values) or any(value <= 0 for value in values[:4])
+                or values[4] < 0 or values[2] > min(values[0], values[1]) or values[3] < max(values[0], values[1])
+                or values[2] > values[3] or (previous is not None and stamp <= previous)):
+            raise ValueError('Invalid or duplicate Sina minute candle')
+        bars.append([stamp, *values])
+        previous = stamp
+    return {'bars': bars, 'source': '新浪财经·分钟不复权', 'period': period,
+            'interval_minutes': scales[period], 'session_timezone': 'Asia/Shanghai',
+            'coverage_note': '分钟K线不复权，保留来源时间与成交量单位；不拼接其他来源。'}
+
+
 def number(value):
     if value is None or isinstance(value, bool) or value in ('', '-', '--'):
         return None

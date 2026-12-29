@@ -4,7 +4,7 @@ from zoneinfo import ZoneInfo
 from pathlib import Path
 from urllib.parse import urlsplit
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from domestic_market import domestic_quote, global_chart, eastmoney_history, bse50_history
+from domestic_market import domestic_quote, global_chart, eastmoney_history, bse50_history, sina_minute_chart
 SPECS=[
 ('sh000001','上证指数','A股','000001.SS'),('sz399001','深证成指','A股','399001.SZ'),('sz399006','创业板指','A股','399006.SZ'),('sz399673','创业板50','A股','399673.SZ'),('sh000688','科创50','A股','000688.SS'),('sh000680','科创综指','A股','000680.SS'),('bj899050','北证50','A股',''),('sh000300','沪深300','A股','000300.SS'),
 ('hkHSI','恒生指数','港股','^HSI'),('hkHSTECH','恒生科技','港股','HSTECH.HK'),('usIXIC','纳斯达克综合','美股','^IXIC'),('NDX','纳斯达克100','美股','^NDX'),('SPX','标普500','美股','^GSPC'),('usDJI','道琼斯','美股','^DJI'),('N225','日经225','海外','^N225'),('KS200','韩国KOSPI200','海外','^KS200'),('GC','COMEX黄金期货','商品宏观','GC=F'),('SI','COMEX白银期货','商品宏观','SI=F'),('BZ','布伦特原油期货','商品宏观','BZ=F'),('DXY','美元指数','商品宏观','DX-Y.NYB'),('TNX','美债10年期收益率','商品宏观','^TNX'),('QQQUSDT','QQQUSDT','币安合约',''),('SQQQUSDT','SQQQUSDT','币安合约',''),('XAGUSDT','XAGUSDT','币安合约','')]
@@ -24,7 +24,7 @@ def resolve_spec(key):
  raise ValueError('invalid symbol')
 
 HEAD={'User-Agent':'Mozilla/5.0'}
-DIRECT_MARKET_HOSTS = frozenset(('qt.gtimg.cn', 'web.ifzq.gtimg.cn', 'searchapi.eastmoney.com', 'push2.eastmoney.com', 'push2his.eastmoney.com', 'datacenter-web.eastmoney.com', 'hq.sinajs.cn', 'finance.sina.com.cn', 'gi.finance.sina.com.cn', 'stock2.finance.sina.com.cn', 'money.finance.sina.com.cn', 'stock.naver.com', 'api.stock.naver.com'))
+DIRECT_MARKET_HOSTS = frozenset(('qt.gtimg.cn', 'web.ifzq.gtimg.cn', 'searchapi.eastmoney.com', 'push2.eastmoney.com', 'push2his.eastmoney.com', 'datacenter-web.eastmoney.com', 'hq.sinajs.cn', 'finance.sina.com.cn', 'gi.finance.sina.com.cn', 'stock2.finance.sina.com.cn', 'money.finance.sina.com.cn', 'quotes.sina.cn', 'stock.naver.com', 'api.stock.naver.com'))
 
 def contract_catalog(raw):
  return [{'symbol':s['symbol'],'base':s.get('baseAsset',''),'name':s['symbol']} for s in raw['symbols'] if re.fullmatch(r'[A-Z0-9]{2,20}USDT',s['symbol']) and s.get('quoteAsset')=='USDT' and s.get('contractType') in ('PERPETUAL','TRADIFI_PERPETUAL') and s.get('status')=='TRADING']
@@ -190,6 +190,9 @@ def _chart(spec,period,quote_only=False):
   try:return bse50_history(period,get)
   except (requests.RequestException,ValueError,TypeError,KeyError):pass
  if group in ('A股','港股'):
+  if group=='A股' and period in ('intraday','five','m15','h1'):
+   try:return sina_minute_chart(spec,period,get)
+   except (requests.RequestException,ValueError,TypeError,KeyError,IndexError):pass
   return {'bars':[],'error':'国内历史来源暂不可用；未请求海外备源。'}
  if group=='美股':
   try:
@@ -220,7 +223,7 @@ def chart(spec,period,quote_only=False):
   except (requests.RequestException,ValueError,TypeError):pass
  if result is None:
   result=_chart(spec,period,quote_only)
-  if period=='intraday':result['interval_minutes']=5
+  if period=='intraday':result.setdefault('interval_minutes',5)
  if period in ('intraday','five'):
   timezone=result.get('session_timezone') or (result.get('meta') or {}).get('exchangeTimezoneName') or ('Asia/Seoul' if key=='KS200' else 'Asia/Tokyo' if key=='N225' else 'America/New_York' if group=='美股' else 'Asia/Shanghai')
   bars=result.get('bars',[])

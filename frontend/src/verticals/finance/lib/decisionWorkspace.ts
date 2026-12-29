@@ -21,6 +21,7 @@ export type DecisionAiContextSelection = {
   includeDecisionNote?: boolean;
   includeChartDrawings?: boolean;
   includeEventHorizon?: boolean;
+  eventHorizonContextVersion?: 1;
   includeReflection?: boolean;
   includeDiscipline?: boolean;
   excludedSymbols?: string[];
@@ -137,7 +138,7 @@ export type CaptureTarget = {
 export function withCapturedExcerpt(decision: Decision, branchId: string, parentId: string, excerpt: EventEvidence): Decision {
   const horizon = decision.eventHorizon;
   const branch = horizon?.branches.find(item => branchId ? item.id === branchId : item.name === "待整理");
-  if (!horizon?.topic.trim() || (branchId && !branch)
+  if (decision.completedAt !== undefined || !horizon?.topic.trim() || (branchId && !branch)
     || (parentId && !branch?.entries.some(item => item.id === parentId))) {
     throw new Error("目标已变更，请重新选择收藏位置。");
   }
@@ -159,8 +160,8 @@ export async function listCaptureTargets(): Promise<CaptureTarget[]> {
       request.onerror = () => reject(request.error);
       request.onsuccess = () => {
         const decisions = request.result as Decision[];
-        resolve(decisions.flatMap(({ id, title, eventHorizon }) => {
-          if (!eventHorizon?.topic.trim()) return [];
+        resolve(decisions.flatMap(({ id, title, eventHorizon, completedAt }) => {
+          if (completedAt !== undefined || !eventHorizon?.topic.trim()) return [];
           return [{
             id, title, topic: eventHorizon.topic,
             branches: eventHorizon.branches.map(branch => ({

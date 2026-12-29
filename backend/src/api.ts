@@ -18,7 +18,7 @@ import { boardData } from "./finance/market_board.ts";
 import {NEWS_RECEIVING_PAUSED,newsData,newsWatch} from "./finance/news_hub.ts";
 import { readNewsArchive, startNewsArchive } from "./finance/news_archive.ts";
 import { readNewspaper, readNewspaperBriefs, readNewspaperModel, saveNewspaperModel, generateNewspaper, newspaperBusy, NewspaperError, newspaperModelLocked } from "./finance/newspaper.ts";
-import { readNewspaperPlan, saveNewspaperPlan, startNewspaperPlan, PublicationPlanError } from "./finance/newspaper_plan.ts";
+import { readNewspaperPlan, saveNewspaperPlan, saveFixedNewspaperPlan, startNewspaperPlan, PublicationPlanError } from "./finance/newspaper_plan.ts";
 import {cachedJin10,jin10Kind,refreshJin10} from "./finance/jin10.ts";
 import { productVersion } from "./version.ts";
 import http from "node:http";
@@ -235,12 +235,14 @@ export function createApiServer(ctx: ServiceContext, opts: { token: string; cook
         return send(res, 200, writeBrowserBackup(ctx, body));
       }
       if (req.method === "GET" && url.pathname === "/newspaper") return send(res, 200, readNewspaper(ctx));
-      if (url.pathname === "/newspaper/plan") {
+      if (["/newspaper/plan", "/newspaper/plan/daily", "/newspaper/plan/weekly"].includes(url.pathname)) {
         try {
           if(req.method === "GET")return send(res,200,readNewspaperPlan(ctx));
           if(req.method === "POST"){
-            if(newspaperBusy(ctx))return send(res,409,{error:"newspaper_busy",message:"请等待本次出刊结束后再修改计划。"});
             const body=await readBody(req,4096);
+            if(restoreLocked(ctx))return send(res,409,{error:"restore_locked",message:"正在恢复数据，请等待恢复结束后再修改计划。"});
+            if(newspaperBusy(ctx))return send(res,409,{error:"newspaper_busy",message:"请等待本次出刊结束后再修改计划。"});
+            if(url.pathname!=="/newspaper/plan")return send(res,200,saveFixedNewspaperPlan(ctx,url.pathname.endsWith('/daily')?'daily':'weekly',body,body.enabled===true?Boolean(readNewspaperModel(ctx).selection):false));
             return send(res,200,saveNewspaperPlan(ctx,body,body.enabled===true?Boolean(readNewspaperModel(ctx).selection):false));
           }
         } catch(error){return send(res,400,{error:"invalid_newspaper_plan",message:error instanceof PublicationPlanError?error.message:"出刊计划无法读取或保存。"});}

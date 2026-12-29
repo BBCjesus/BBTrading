@@ -268,8 +268,9 @@ async function ensureSelectedLocalAgentReady(llm: unknown, signal?: AbortSignal)
 }
 
 export type NewspaperModelSelection = { provider: string; model?: string; baseURL?: string };
-export type NewspaperGeneration = { id: string; edition: "hourly" | "daily" | "weekly"; state: "collecting" | "generating" | "completed" | "failed"; startedAt: number; issueId?: string; message: string };
-export type NewspaperPlanInfo = { plan: { enabled: boolean; hours: number; anchor: string }; perDay: number; nextTime: string; lastAttempt: string | null; previews: Record<"hourly" | "daily" | "weekly", { edition: "hourly" | "daily" | "weekly"; startTime: string; endTime: string }> };
+export type NewspaperGeneration = { id: string; edition: "hourly" | "daily" | "weekly"; state: "collecting" | "generating" | "completed" | "failed"; startedAt: number; issueId?: string; errorCode?: string; message: string };
+export type FixedNewspaperPlan = { enabled: boolean; time: string; weekday?: number };
+export type NewspaperPlanInfo = { plan: { enabled: boolean; hours: number; anchor: string }; perDay: number; nextTime: string; lastAttempt: string | null; daily: { plan: FixedNewspaperPlan; nextTime: string; lastAttempt: string | null }; weekly: { plan: FixedNewspaperPlan; nextTime: string; lastAttempt: string | null }; previews: Record<"hourly" | "daily" | "weekly", { edition: "hourly" | "daily" | "weekly"; startTime: string; endTime: string }> };
 export type NewspaperModelSettings = {
   selection: NewspaperModelSelection | null;
   options: { id: string; label: string; model: string | null; envKey: string | null }[];
@@ -284,6 +285,7 @@ export const backend = {
   generateNewspaper: (edition: "hourly" | "daily" | "weekly", range?: { start: string; end: string }) => call<{ started: boolean; existing: boolean; task: NewspaperGeneration }>("/newspaper/generate", { method: "POST", body: JSON.stringify({ edition, ...range }) }),
   newspaperPlan: () => call<NewspaperPlanInfo>("/newspaper/plan"),
   saveNewspaperPlan: (plan: NewspaperPlanInfo["plan"]) => call<NewspaperPlanInfo>("/newspaper/plan", { method: "POST", body: JSON.stringify(plan) }),
+  saveFixedNewspaperPlan: (edition: "daily" | "weekly", plan: FixedNewspaperPlan) => call<NewspaperPlanInfo>(`/newspaper/plan/${edition}`, { method: "POST", body: JSON.stringify(plan) }),
   saveNewspaperModel: (selection: NewspaperModelSelection) => call<NewspaperModelSettings>("/newspaper/model", {
     method: "POST", body: JSON.stringify(selection),
   }),

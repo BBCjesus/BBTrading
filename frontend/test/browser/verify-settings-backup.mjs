@@ -27,7 +27,8 @@ await build({configFile:false,root:here,plugins:[react()],logLevel:"error",resol
 let dropCommit=false,failModels=false,modelGenerations=0;
 let paperPosts=0,paperGenerations=0,paperTask=null,paperIssues=[];
 let paperPlan={enabled:false,hours:6,anchor:'06:00'},paperRange=null,paperSelection={provider:'cli-codex',model:'gpt-synthetic'};
-const paperPlanInfo=()=>({plan:paperPlan,perDay:24/paperPlan.hours,nextTime:'2026-12-23 18:00',lastAttempt:null,previews:Object.fromEntries(['hourly','daily','weekly'].map(edition=>[edition,{edition,startTime:'2026-12-23 06:00',endTime:'2026-12-23 12:00'}]))});
+const fixedPaperPlans={daily:{enabled:false,time:'09:00'},weekly:{enabled:false,time:'22:00',weekday:0}};
+const paperPlanInfo=()=>({plan:paperPlan,perDay:24/paperPlan.hours,nextTime:'2026-12-23 18:00',lastAttempt:null,daily:{plan:fixedPaperPlans.daily,nextTime:'2026-12-24 09:00',lastAttempt:null},weekly:{plan:fixedPaperPlans.weekly,nextTime:'2026-12-27 22:00',lastAttempt:null},previews:Object.fromEntries(['hourly','daily','weekly'].map(edition=>[edition,{edition,startTime:'2026-12-23 06:00',endTime:'2026-12-23 12:00'}]))});
 const server=http.createServer(async(req,res)=>{
  try{
   const url=new URL(req.url,"http://localhost");
@@ -35,7 +36,7 @@ const server=http.createServer(async(req,res)=>{
    const reply=value=>{res.setHeader('Content-Type','application/json');res.end(JSON.stringify(value));};
    if(url.pathname==='/api/newspaper/model'){if(req.method==='POST'){const chunks=[];for await(const chunk of req)chunks.push(chunk);paperSelection=JSON.parse(Buffer.concat(chunks).toString());}reply({selection:paperSelection,options:[{id:'cli-codex',label:'Synthetic Codex',model:null,envKey:null},{id:'cli-claude',label:'Claude Code',model:null,envKey:null},{id:'cli-codebuddy',label:'WorkBuddy / CodeBuddy',model:null,envKey:null}],locked:false});return;}
    if(url.pathname==='/api/local-agents/codex/models'){reply({models:[{id:'gpt-synthetic',name:'Synthetic',isDefault:true}],queriedAt:new Date().toISOString()});return;}
-   if(url.pathname==='/api/newspaper/plan'){if(req.method==='POST'){const chunks=[];for await(const chunk of req)chunks.push(chunk);paperPlan=JSON.parse(Buffer.concat(chunks).toString());}reply(paperPlanInfo());return;}
+   if(['/api/newspaper/plan','/api/newspaper/plan/daily','/api/newspaper/plan/weekly'].includes(url.pathname)){if(req.method==='POST'){const chunks=[];for await(const chunk of req)chunks.push(chunk);const next=JSON.parse(Buffer.concat(chunks).toString());if(url.pathname.endsWith('/daily'))fixedPaperPlans.daily=next;else if(url.pathname.endsWith('/weekly'))fixedPaperPlans.weekly=next;else paperPlan=next;}reply(paperPlanInfo());return;}
    if(url.pathname==='/api/newspaper'){reply({issues:paperIssues,manual:paperTask,status:{state:paperTask?.message??'手动出刊 · 定时出刊未开启',lastChecked:0},schedulerEnabled:false});return;}
    if(url.pathname==='/api/newspaper/generate'){
     const chunks=[];for await(const chunk of req)chunks.push(chunk);const body=JSON.parse(Buffer.concat(chunks).toString()),{edition}=body;const previous=paperRange;paperRange=body;paperPosts++;
@@ -46,6 +47,9 @@ const server=http.createServer(async(req,res)=>{
    if(url.pathname==='/test/paper-complete'){
     paperTask={...paperTask,state:'completed',issueId:'synthetic-issue',message:'本期已生成并保存。'};
     paperIssues=[{id:'synthetic-issue',edition:paperTask.edition,publishedAt:'2026-12-23T12:00:00+08:00',label:'虚构验证刊物',window:'虚构时段',summary:'虚构总结',stories:[{eventId:'s',title:'虚构新闻标题',time:'11:00',facts:'虚构事实',reading:'虚构解读',source:{label:'虚构来源',url:'https://example.com/synthetic'}}]}];reply({ok:true});return;
+   }
+   if(url.pathname==='/test/paper-fail'){
+    paperTask={...paperTask,state:'failed',errorCode:'agent_timeout',message:'出刊模型等待超时，请稍后手动重试。未保存新刊，已有刊物保留。'};reply({ok:true});return;
    }
    if(url.pathname.startsWith('/api/newspaper')||url.pathname==='/api/chat'||url.pathname==='/api/llm-probe'){throw Error('Unexpected paper API request');}
   }
@@ -102,10 +106,12 @@ try{
   for(const edition of ['日报','周报']){
    await click(edition);
    assert.equal(await evaluate("document.querySelectorAll('[aria-label=自动出刊],[aria-label=出刊周期]').length"),0);
+   assert.equal(await evaluate(`document.querySelector('[aria-label=${edition}自动出刊]').checked`),false);
+   assert.equal(await evaluate(`document.querySelector('[aria-label=${edition}出刊时间]').options.length`),24);
    assert.equal(await evaluate("[...document.querySelectorAll('button')].some(button=>button.textContent==='手动选择范围'&&!button.disabled)"),true);
   }
   await click('时报');
-  assert.equal(await evaluate("document.querySelector('[aria-label=出刊周期]').options.length"),6);
+  assert.equal(await evaluate("document.querySelector('[aria-label=出刊周期]').options.length"),5);
   assert.equal(await evaluate("document.querySelector('[aria-label=出刊周期]').value"),'6');
   assert.equal(await evaluate("document.querySelector('[aria-label=自动出刊]').checked"),false);
   await evaluate("window.autoPrompts=[];window.confirm=message=>{window.autoPrompts.push(message);return false;};document.querySelector('[aria-label=自动出刊]').click()");
@@ -145,10 +151,19 @@ try{
   await evaluate("fetch('/test/paper-complete').then(response=>response.json())");await wait("document.body.textContent.includes('虚构新闻标题')");
   assert.equal(await evaluate("Boolean(document.querySelector('a[href=\"https://example.com/synthetic\"]'))"),true);
   await fillRange();await click('确认生成');await wait("!document.querySelector('dialog[open]')");assert.equal(paperPosts,2);assert.equal(paperGenerations,1);
+  await fillRange();await evaluate("(()=>{const input=document.querySelector('[aria-label=出刊结束小时]');input.value='11';input.dispatchEvent(new Event('change',{bubbles:true}));})()");
+  await click('确认生成');await wait("document.body.textContent.includes('正在编写虚构刊物')");
+  await evaluate("fetch('/test/paper-fail').then(response=>response.json())");
+  await wait("document.querySelector('[role=alert]')?.textContent.includes('错误类别：agent_timeout')");
+  assert.equal(await evaluate("document.querySelector('[role=alert]').textContent.includes('未保存新刊')&&document.querySelector('[role=alert]').classList.contains('text-destructive')"),true);
+  assert.equal(await evaluate("document.body.textContent.includes('虚构新闻标题')&&Boolean(document.querySelector('a[href=\"https://example.com/synthetic\"]'))"),true);
+  await click('日报');await click('时报');await send('Page.reload');
+  await wait("document.querySelector('[role=alert]')?.textContent.includes('未保存新刊')");
+  assert.equal(paperPosts,3);assert.equal(paperGenerations,2);assert.equal(paperIssues.length,1);assert.equal(paperPlan.enabled,false);
   await send('Page.navigate',{url:'http://127.0.0.1:'+server.address().port+'/settings/ai?type=newspaper'});await send('Page.bringToFront');await wait("[...document.querySelectorAll('button')].some(button=>button.textContent==='Claude Code')");
   await click('Claude Code');await click('测试并保存');await wait("document.body.textContent.includes('连接通过，配置已保存')");assert.deepEqual(paperSelection,{provider:'cli-claude'});
   await click('WorkBuddy / CodeBuddy');await click('测试并保存');await wait("document.body.textContent.includes('连接通过，配置已保存')");assert.deepEqual(paperSelection,{provider:'cli-codebuddy'});
-  assert.deepEqual(errors,[]);console.log(JSON.stringify({autoDefaultOffSixHours:true,firstEnableConfirmsQuota:true,cancelLeavesAutoOff:true,autoSettingPersists:true,noticeRemembered:true,toggleDoesNotGenerate:true,cycleDoesNotEnableAuto:true,rangeDialogHourOnly:true,cancelDoesNotGenerate:true,reloadKeepsTask:true,existingIssueNoRegeneration:true,syntheticOnly:true}));
+  assert.deepEqual(errors,[]);console.log(JSON.stringify({autoDefaultOffSixHours:true,firstEnableConfirmsQuota:true,cancelLeavesAutoOff:true,autoSettingPersists:true,noticeRemembered:true,toggleDoesNotGenerate:true,cycleDoesNotEnableAuto:true,rangeDialogHourOnly:true,cancelDoesNotGenerate:true,reloadKeepsTask:true,existingIssueNoRegeneration:true,failedAlertHasCategoryAndStyle:true,failurePreservesIssue:true,reloadFailureDoesNotRetry:true,syntheticOnly:true}));
  }else if(process.argv.includes('--models-only')){
   await evaluate("localStorage.setItem('bb-investment-llm',JSON.stringify({provider:'cli-codex',model:'gpt-old',baseURL:'',apiKey:''}));document.querySelector('a[href=\"/settings/ai\"]').click()");
   const select="[...document.querySelectorAll('label')].find(label=>label.textContent.includes('Codex 模型'))?.querySelector('select')";

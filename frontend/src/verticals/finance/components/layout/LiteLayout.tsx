@@ -4,6 +4,7 @@ import { CandlestickChart, Menu, Microscope, Moon, Newspaper, Settings, Sun, X }
 import { useDarkMode } from "@/hooks/useDarkMode";
 import { cn } from "@/lib/utils";
 import { storageGet, storageSet } from "@/lib/storage";
+import { NewsCapture } from "@/components/NewsCapture";
 
 const pages = [
   { to: "/", label: "行情", icon: CandlestickChart },
@@ -12,7 +13,7 @@ const pages = [
 ];
 
 export function LiteLayout() {
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const navigation = useNavigation();
   const { dark, toggle } = useDarkMode();
   const sidebarRef = useRef<HTMLElement | null>(null);
@@ -117,7 +118,11 @@ export function LiteLayout() {
               <p className="flex-1">建议将本页加入浏览器收藏夹（Windows 按 Ctrl+D），方便下次访问。下次使用前，请先双击启动程序。</p>
               <button type="button" className="shrink-0 text-primary" onClick={() => { storageSet("bb-public-bookmark-hint:v1", "dismissed"); setBookmarkHint(false); }}>知道了</button>
             </aside>}
-            <Outlet />
+            <NewsCapture contextMenuOnly className="" source={pathname === '/news'
+              ? new URLSearchParams(search).get('section') === 'ai-search' ? '资讯搜索摘录' : '投研资讯摘录'
+              : '页面摘录'}>
+              <Outlet />
+            </NewsCapture>
           </div>
         </main>
       </div>
