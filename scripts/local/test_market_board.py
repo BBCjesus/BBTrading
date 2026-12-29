@@ -1,8 +1,24 @@
-import unittest,importlib.util,os
+import unittest,importlib.util,os,json
 from unittest.mock import patch
 from types import SimpleNamespace
 s=importlib.util.spec_from_file_location('board','scripts/local/market_board.py');m=importlib.util.module_from_spec(s);s.loader.exec_module(m)
 class BoardTests(unittest.TestCase):
+ def test_a_share_minute_fallback_uses_only_sina_and_preserves_real_interval(self):
+  rows=[{'day':'2026-12-25 15:00:00','open':10,'close':11,'high':12,'low':9,'volume':100},
+        {'day':'2026-12-28 09:31:00','open':11,'close':12,'high':13,'low':10,'volume':200},
+        {'day':'2026-12-28 09:32:00','open':12,'close':13,'high':14,'low':11,'volume':300}]
+  def get(url):
+   if 'quotes.sina.cn/' not in url:raise m.requests.ConnectionError()
+   return SimpleNamespace(text='=('+json.dumps(rows)+');')
+  with patch.object(m,'get',side_effect=get):
+   for period,scale in [('intraday',1),('five',5),('m15',15),('h1',60)]:
+    result=m.chart(m.resolve_spec('sh000001'),period)
+    self.assertEqual(result['interval_minutes'],scale);self.assertIn('新浪',result['source'])
+    self.assertEqual(len(result['bars']),2 if period=='intraday' else 3)
+ def test_minute_failure_returns_missing_not_synthetic_candles(self):
+  with patch.object(m,'get',side_effect=m.requests.ConnectionError()):
+   result=m.chart(m.resolve_spec('sh000001'),'h1')
+   self.assertEqual(result['bars'],[]);self.assertIn('error',result)
  def test_bse50_uses_sina_after_existing_sources_fail(self):
   def get(url):
    if 'money.finance.sina.com.cn' not in url:raise m.requests.ConnectionError()

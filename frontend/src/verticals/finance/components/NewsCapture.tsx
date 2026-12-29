@@ -173,7 +173,8 @@ export function NewsCapture({ children, source = "资讯页摘录", className = 
     const timer = window.setTimeout(() => setNotice(""), 5000);
     return () => window.clearTimeout(timer);
   }, [notice]);
-  return <div ref={root} className={className} onContextMenuCapture={event => {
+  return <div ref={root} data-event-capture-root className={className} onContextMenuCapture={event => {
+    if (event.target instanceof Element && event.target.closest('[data-event-capture-root]') !== root.current) return;
     const editable = contextMenuOnly && event.target instanceof HTMLTextAreaElement;
     if (!editable && event.target instanceof Element && event.target.closest("input, textarea, select, [contenteditable], [role='dialog']")) return;
     const excerpt = readExcerpt(root.current, editable ? event.target : undefined);

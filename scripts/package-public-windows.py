@@ -14,6 +14,9 @@ ROOT = Path(__file__).resolve().parents[1]
 SKIP_DIRS = {'.git', '.local', '.runtime', '.venv', '__pycache__', '.pytest_cache', '.mypy_cache', '.cache', '.vite', '.bin', 'test', 'tests'}
 SKIP_NAMES = {'auth.json', 'credentials.json', '.npmrc', '.pypirc', 'direct_url.json', 'pyvenv.cfg'}
 SECRET_SUFFIXES = {'.token', '.key', '.p12', '.pfx', '.log', '.db', '.sqlite', '.sqlite3', '.pyc', '.pyo', '.pdb'}
+# Fixed application roots are needed by -m backtest.* / calc.* / core.retrieval_cli.
+# Keep isolation from arbitrary cwd, registry Python and user site packages.
+PORTABLE_PYTHON_PATHS = '.\nLib\nDLLs\nLib/site-packages\n../../\n../../research/skills/data-access/scripts\nimport site\n'
 
 
 def digest(file):
@@ -130,7 +133,7 @@ def build(args):
         elif source.is_file():
             copy_file(source, python_dest / 'Lib/site-packages' / name)
     # _pth makes the copied interpreter independent of registry, PYTHONPATH and user site.
-    (python_dest / 'python312._pth').write_text('.\nLib\nDLLs\nLib/site-packages\nimport site\n', encoding='ascii')
+    (python_dest / 'python312._pth').write_text(PORTABLE_PYTHON_PATHS, encoding='ascii')
     script = stage / 'scripts/start-public-lite.ps1'
     script.write_text(script.read_text(encoding='utf-8-sig'), encoding='utf-8-sig')
     (stage / 'README.md').write_text((ROOT / 'docs/WINDOWS_PUBLIC_TEST.md').read_text(encoding='utf-8'), encoding='utf-8-sig')
@@ -158,6 +161,9 @@ pause
         'node': node_version, 'python': python_version, 'pythonPackages': dict(sorted(versions.items())),
         'uiPort': 35931, 'apiPort': 38766, 'scheduler': 'off',
         'automaticPublicationDefault': False, 'publicationHoursDefault': 6, 'marketEnhancementDefault': False,
+        'dailyPublicationDefault': {'enabled': False, 'time': '09:00'},
+        'weeklyPublicationDefault': {'enabled': False, 'time': '22:00', 'weekday': 0},
+        'eventHorizonContextDefault': False,
         'files': {},
     }
     for file in sorted(stage.rglob('*')):

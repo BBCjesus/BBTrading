@@ -5,7 +5,7 @@ import vm from "node:vm";
 import { withRenderer } from "./helpers/render.ts";
 import { positionLedger, type PositionTrade } from "../src/verticals/finance/lib/positionLedger.ts";
 
-test("旧选择开关不能把已移除的内容发送到投研 AI", async () => {
+test("旧选择开关不自动扩大投研 AI 附带资料或恢复其他个人上下文", async () => {
   await withRenderer(async renderer => {
     const { decisionAiContext, decisionAiContextSummary } = await renderer.load("/src/verticals/finance/lib/investmentAi.ts");
     const decision = { title: "保留卡", notes: { decision: "研究笔记" }, images: {},
@@ -17,6 +17,38 @@ test("旧选择开关不能把已移除的内容发送到投研 AI", async () =>
     assert.doesNotMatch(context, /不发送|事件视界|感悟|纪律|日历/);
     assert.doesNotMatch(decisionAiContextSummary(decision, selection), /事件视界|感悟|纪律/);
     assert.deepEqual(decision, before);
+  });
+});
+
+test("明确勾选事件视界后携带所选分支和嵌套条目，预览与摘要不包含排除内容", async () => {
+  await withRenderer(async renderer => {
+    const { decisionAiContext, decisionAiContextSummary } = await renderer.load("/src/verticals/finance/lib/investmentAi.ts");
+    const decision = { title: "虚构卡", notes: { decision: "研究笔记" }, images: {},
+      eventHorizon: { topic: "虚构主题", detail: "主题说明", branches: [
+        { id: "yes", name: "保留分支", detail: "分支说明", entries: [{ id: "parent", title: "父条目", detail: "原文", date: "2026-12-30", source: "虚构来源", url: "https://example.com", children: [{ id: "child", title: "子条目", detail: "嵌套资料" }] }] },
+        { id: "no", name: "排除分支", entries: [{ id: "hidden", title: "不发送的节点", detail: "排除资料" }] },
+      ] }, calendarEvents: [{ title: "不发送的日历" }] };
+    const selection = { includeEventHorizon: true, eventHorizonContextVersion: 1, excludedEventBranches: ["no"], includeReflection: true, includeDiscipline: true };
+    const before = structuredClone(decision);
+    const context = decisionAiContext(decision, selection);
+    for (const value of ["虚构主题", "主题说明", "保留分支", "分支说明", "父条目", "子条目", "嵌套资料", "2026-12-30", "https://example.com"]) assert.ok(context.includes(value));
+    assert.doesNotMatch(context, /排除分支|不发送|排除资料|感悟|纪律/);
+    assert.match(decisionAiContextSummary(decision, selection), /事件视界（1 个分支）/);
+    assert.doesNotMatch(decisionAiContext(decision, { ...selection, includeEventHorizon: false }), /虚构主题|父条目|嵌套资料/);
+    assert.doesNotMatch(decisionAiContext(decision), /虚构主题|父条目|嵌套资料/);
+    assert.deepEqual(decision, before);
+  });
+});
+
+test("事件视界上下文沿用长度和图片限制，旧开关未确认时仍关闭", async () => {
+  await withRenderer(async renderer => {
+    const { decisionAiContext, eventHorizonContextEnabled } = await renderer.load("/src/verticals/finance/lib/investmentAi.ts");
+    assert.equal(eventHorizonContextEnabled({ includeEventHorizon: true }), false);
+    assert.equal(eventHorizonContextEnabled({ includeEventHorizon: true, eventHorizonContextVersion: 1 }), true);
+    const decision = { title: "虚构卡", notes: { decision: "" }, images: { secret: "SYNTHETIC-IMAGE-DATA" },
+      eventHorizon: { topic: "虚构主题", detail: "说明".repeat(12000), branches: [] } };
+    const context = decisionAiContext(decision, { includeEventHorizon: true, eventHorizonContextVersion: 1 });
+    assert.ok(context.length < 40000);assert.match(context, /内容过长/);assert.doesNotMatch(context, /SYNTHETIC-IMAGE-DATA/);
   });
 });
 

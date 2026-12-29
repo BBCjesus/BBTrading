@@ -4,6 +4,7 @@ import { sourcesMarkdown } from "./chatSources";
 import { bucketLabels, positionLedger, sideLabels, tradeLabels } from "./positionLedger";
 import type { Decision, DecisionAiContextSelection } from "./decisionWorkspace";
 import { INVESTMENT_LLM_KEY, readAiRuntime } from "./llmStore";
+import { maxEntryDepth, type EventEvidence, type EvidenceMetadata } from "./eventHorizon";
 
 const fmt = (value: number) => value.toLocaleString("zh-CN", { maximumFractionDigits: 10 });
 const trimNote = (value: string, limit = 10_000) => {
@@ -31,6 +32,31 @@ function currentPositionSummary(decision: Decision): string {
 }
 
 const enabledByDefault = (value: boolean | undefined) => value !== false;
+
+/** Old hidden selections do not opt users into newly restored context. */
+export const eventHorizonContextEnabled = (selection: DecisionAiContextSelection) =>
+  selection.includeEventHorizon === true && selection.eventHorizonContextVersion === 1;
+
+function eventHorizonContext(decision: Decision, selection: DecisionAiContextSelection): string {
+  const horizon = decision.eventHorizon;
+  if (!horizon?.topic.trim()) return "事件视界：当前卡片尚未创建主题。";
+  const lines = [`事件视界主题：${horizon.topic}`, horizon.detail ? `主题内容：${horizon.detail}` : ""];
+  const metadata = (value: EvidenceMetadata) => [value.date && `时间：${value.date}`, value.source && `来源：${value.source}`,
+    value.url && `链接：${value.url}`, value.provenance && `核对状态：${value.provenance}`, value.weak && "弱关联"].filter(Boolean).join("；");
+  const entries = (items: EventEvidence[], depth: number) => {
+    if (depth > maxEntryDepth) { lines.push("[更深层条目未随本轮发送]"); return; }
+    for (const item of items) {
+      lines.push(`${"  ".repeat(depth)}- ${item.title}`, item.detail, metadata(item));
+      if (item.children?.length) entries(item.children, depth + 1);
+    }
+  };
+  for (const branch of horizon.branches) {
+    if (selection.excludedEventBranches?.includes(branch.id)) continue;
+    lines.push(`分支：${branch.name}`, branch.detail ?? "", metadata(branch));
+    entries(branch.entries, 1);
+  }
+  return trimNote(lines.filter(Boolean).join("\n"));
+}
 
 function selectedSymbols(decision: Decision, selection: DecisionAiContextSelection) {
   const symbols = [...new Map([
@@ -102,6 +128,7 @@ export function decisionAiContext(
       }
     }
   }
+  if (eventHorizonContextEnabled(selection)) lines.push(eventHorizonContext(decision, selection));
   const output: string[] = [];
   let length = 0;
   for (const line of lines) {
@@ -122,6 +149,7 @@ export function decisionAiContextSummary(decision: Decision, selection: Decision
     enabledByDefault(selection.includePosition) ? `持仓信息（${trades.length} 笔流水）` : "未附持仓",
     enabledByDefault(selection.includeDecisionNote) && decision.notes.decision.trim() ? "操作图表" : "",
     selection.includeChartDrawings ? "行情标注" : "",
+    eventHorizonContextEnabled(selection) ? `事件视界（${decision.eventHorizon?.branches.filter(branch => !selection.excludedEventBranches?.includes(branch.id)).length ?? 0} 个分支）` : "",
   ].filter(Boolean);
   return [
     symbols.length ? `${symbols.length} 个标的` : "未选标的",

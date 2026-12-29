@@ -18,9 +18,11 @@ import { DecisionMarkets } from "@/components/DecisionMarkets";
 import { compactMarkdownPreviewClassName } from "@/components/MarkdownEditor";
 import { ParagraphMarkdownEditor } from "@/components/ParagraphMarkdownEditor";
 import { PositionPlans } from "@/components/PositionPlans";
-import { decisionAiContext, decisionAiContextSummary, resolveInvestmentAiMode, sendInvestmentAi, type AiModeChoice } from "@/lib/investmentAi";
+import { EventHorizonPanel } from "@/components/EventHorizonPanel";
+import { NewsCapture, type CaptureExcerpt } from "@/components/NewsCapture";
+import { decisionAiContext, decisionAiContextSummary, eventHorizonContextEnabled, resolveInvestmentAiMode, sendInvestmentAi, type AiModeChoice } from "@/lib/investmentAi";
 import { storageGet, storageSet } from "@/lib/storage";
-import { decisionAreaTitle, deleteDecision, listDecisions, newDecision, openDecisions, saveDecision, type Decision, type DecisionAiContextSelection } from "@/lib/decisionWorkspace";
+import { decisionAreaTitle, deleteDecision, listDecisions, newDecision, openDecisions, saveDecision, withCapturedExcerpt, type Decision, type DecisionAiContextSelection } from "@/lib/decisionWorkspace";
 
 const button = "rounded border border-border px-3 py-1.5 text-sm hover:border-primary disabled:opacity-50";
 const field = "rounded border border-border bg-background px-3 py-2 text-sm outline-none focus:border-primary";
@@ -200,6 +202,7 @@ function DecisionAi({ decision, initialHeight, initialMessages, onResize, onMess
   const symbols = [...new Set([decision.positionMarket?.symbol, ...(decision.markets ?? []).map(market => market.symbol)]
     .filter((symbol): symbol is string => Boolean(symbol)))];
   const excludedSymbols = selection.excludedSymbols ?? [];
+  const excludedEventBranches = selection.excludedEventBranches ?? [];
   const selectedByDefault = (value: boolean | undefined) => value !== false;
   const toggleExcluded = (excluded: string[], id: string, checked: boolean) =>
     checked ? excluded.filter(item => item !== id) : [...new Set([...excluded, id])];
@@ -255,6 +258,9 @@ function DecisionAi({ decision, initialHeight, initialMessages, onResize, onMess
               onChange={event => onContextSelectionChange({ ...selection, includeDecisionNote: event.currentTarget.checked })} />操作图表</label>
         <label className="inline-flex items-center gap-1.5"><input type="checkbox" className="accent-blue-500" checked={Boolean(selection.includeChartDrawings)}
               onChange={event => onContextSelectionChange({ ...selection, includeChartDrawings: event.currentTarget.checked })} />行情标注</label>
+        <label className="inline-flex items-center gap-1.5"><input type="checkbox" aria-label="附带事件视界" className="accent-blue-500" checked={eventHorizonContextEnabled(selection)}
+              disabled={!decision.eventHorizon?.topic.trim()} onChange={event => onContextSelectionChange({ ...selection, includeEventHorizon: event.currentTarget.checked, eventHorizonContextVersion: 1 })} />事件视界</label>
+            {!decision.eventHorizon?.topic.trim() && <span className="text-muted-foreground">先创建事件视界主题</span>}
             <button type="button" className="ml-auto text-primary hover:underline"
               onClick={() => onContextSelectionChange(undefined)}>恢复默认</button>
           </div>
@@ -267,8 +273,15 @@ function DecisionAi({ decision, initialHeight, initialMessages, onResize, onMess
             </label>)}
           </fieldset>}
 
+          {eventHorizonContextEnabled(selection) && !!decision.eventHorizon?.branches.length && <fieldset aria-label="本轮事件视界分支" className="flex flex-wrap gap-x-4 gap-y-2 border-t border-border/50 pt-2">
+            <legend className="px-1">本轮事件视界分支</legend>
+            {decision.eventHorizon.branches.map(branch => <label key={branch.id} className="inline-flex items-center gap-1.5">
+              <input type="checkbox" className="accent-blue-500" checked={!excludedEventBranches.includes(branch.id)}
+                onChange={event => onContextSelectionChange({ ...selection, excludedEventBranches: toggleExcluded(excludedEventBranches, branch.id, event.currentTarget.checked) })} />{branch.name}
+            </label>)}
+          </fieldset>}
         </div>
-        <pre className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap break-words rounded bg-muted/20 p-2 font-sans">{context}</pre>
+        <pre aria-label="本轮资料预览" className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap break-words rounded bg-muted/20 p-2 font-sans">{context}</pre>
       </details>
       {records.length > 0 && <div role="tablist" aria-label="已保存的 AI 问答" className="flex min-w-0 shrink-0 gap-1 overflow-x-auto border-b border-border px-2 py-1.5">
         {records.map((record, index) => <div key={record.id} className="flex max-w-64 shrink-0 items-center rounded border border-border" data-active={record.id === activeRecord?.id}>
@@ -421,6 +434,11 @@ export function DecisionWorkspace() {
     return persist(after);
   }
 
+  const captureExcerpt: CaptureExcerpt = async (decisionId, branchId, parentId, excerpt) => {
+    const saved = await update(decisionId, item => withCapturedExcerpt(item, branchId, parentId, excerpt));
+    if (!saved) throw new Error("摘录未保存，请重试。");
+  };
+
   async function completeDecision(id: string) {
     const ongoing = current.current.filter(item => item.completedAt === undefined);
     const index = ongoing.findIndex(item => item.id === id);
@@ -488,7 +506,7 @@ export function DecisionWorkspace() {
   const completedDecisions = decisions.filter(item => item.completedAt !== undefined)
     .sort((a, b) => (b.completedAt ?? 0) - (a.completedAt ?? 0));
   const decision = decisions.find(item => item.id === active);
-  return <div className="space-y-3">
+  return <NewsCapture contextMenuOnly source="投研工作台摘录" className="space-y-3" onCapture={captureExcerpt}>
     <header className="flex flex-wrap items-center justify-between gap-2">
       <h1 className="text-lg font-semibold">投研工作台</h1>
       <div className="flex items-center gap-3 text-xs text-muted-foreground">
@@ -552,6 +570,12 @@ export function DecisionWorkspace() {
         </p>}
         <DecisionPanels decision={decision} update={change => update(decision.id, change)} />
         <PositionPlans key={decision.id} decision={decision} update={change => update(decision.id, change)} />
+        <EventHorizonPanel value={decision.eventHorizon} initialHeight={decision.eventHorizonPanelHeight}
+          initialMapWidth={decision.eventHorizonMapWidth} contentHeights={decision.eventHorizonContentHeights}
+          onResize={eventHorizonPanelHeight => update(decision.id, item => ({ ...item, eventHorizonPanelHeight }))}
+          onMapResize={eventHorizonMapWidth => update(decision.id, item => ({ ...item, eventHorizonMapWidth }))}
+          onContentResize={(node, height) => update(decision.id, item => ({ ...item, eventHorizonContentHeights: { ...item.eventHorizonContentHeights, [node]: height } }))}
+          update={change => update(decision.id, item => ({ ...item, eventHorizon: change(item.eventHorizon) }))} />
         <DecisionAi decision={decision} initialHeight={decision.aiPanelHeight} initialMessages={decision.aiMessages ?? []}
           onResize={aiPanelHeight => update(decision.id, item => ({ ...item, aiPanelHeight }))}
           onMessagesChange={aiMessages => update(decision.id, item => ({ ...item, aiMessages }))}
@@ -565,5 +589,5 @@ export function DecisionWorkspace() {
           </div> : <p role="status">正在读取决策记录…</p>}
       </div>}
     </div>
-  </div>;
+  </NewsCapture>;
 }

@@ -3,12 +3,41 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { exportApplicationBackup, inspectBackup, prepareRestore, prepareUndo, backupStatus, commitRestore, rollbackRestore, captureBusiness, recoveryBackup, restoreStatus, restoreLocked, allowedBusinessFile } from "../src/application_backup.ts";
+import { createApiServer } from "../src/api.ts";
 
 const root=path.resolve(import.meta.dirname,"../../.local/backup-verification");fs.mkdirSync(root,{recursive:true});
 const fixture=(title="虚构")=>({format:"legion-browser-backup",version:1,app:"bbtrading",account:"",profile:"11111111-1111-4111-8111-111111111111",tab:"22222222-2222-4222-8222-222222222222",origin:"http://127.0.0.1",capturedAt:new Date().toISOString(),localStorage:{"bb-news-saved-v1":"[]"},sessionStorage:{},indexedDB:{present:true,decisions:[{id:"test",title,createdAt:1,notes:{decision:"虚构笔记"},images:{}}]}});
 function context(){return {dataRoot:fs.mkdtempSync(path.join(root,"case-"))};}
 function write(ctx:{dataRoot:string},name:string,value:unknown){const dest=path.join(ctx.dataRoot,name);fs.mkdirSync(path.dirname(dest),{recursive:true});fs.writeFileSync(dest,typeof value==="string"?value:JSON.stringify(value));}
 const watch=(name:string)=>({revision:1,groups:[{id:"g",name}],items:[{symbol:"600519",name:"虚构",kind:"stock",groups:["g"]}]});
+
+test('三套计划和去重状态不进入备份；恢复或撤销导入不改变当前计划',()=>{
+ const ctx=context();
+ const files=['schedule.json','schedule-state.json','daily-schedule.json','daily-schedule-state.json','weekly-schedule.json','weekly-schedule-state.json'];
+ for(const file of files){write(ctx,'newspaper/'+file,{synthetic:file});assert.equal(allowedBusinessFile('newspaper/'+file),false);}
+ write(ctx,'newspaper/issue-daily-2026-12-23.json',{id:'old',summary:'虚构刊物'});
+ const before=files.map(file=>fs.readFileSync(path.join(ctx.dataRoot,'newspaper',file),'utf8'));
+ const value=exportApplicationBackup(ctx,fixture());assert.equal(value.business.files.length,1);
+ const source=context();write(source,'newspaper/issue-daily-2026-12-24.json',{id:'imported'});
+ const job=prepareRestore(ctx,exportApplicationBackup(source,fixture()),fixture());commitRestore(ctx,job.id);
+ const undo=prepareUndo(ctx,job.id,fixture());commitRestore(ctx,undo.id);
+ assert.deepEqual(files.map(file=>fs.readFileSync(path.join(ctx.dataRoot,'newspaper',file),'utf8')),before);
+});
+
+test('恢复锁期间三套计划HTTP写入全部拒绝，原计划保持不变',async()=>{
+ const c=context();write(c,'newspaper/schedule.json',{enabled:false,hours:4,anchor:'06:00'});
+ const job=prepareRestore(c,exportApplicationBackup(c,fixture()),fixture());
+ const token='synthetic-restore-plan-lock',ctx={...c,repoRoot:path.resolve(import.meta.dirname,'../..'),python:'unused',node:process.execPath};
+ const server=createApiServer(ctx,{token});await new Promise<void>(resolve=>server.listen(0,'127.0.0.1',resolve));
+ const base='http://127.0.0.1:'+(server.address() as {port:number}).port;
+ try{
+  for(const route of ['/newspaper/plan','/newspaper/plan/daily','/newspaper/plan/weekly']){
+   const response=await fetch(base+route,{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({enabled:true})});assert.equal(response.status,409,route);
+  }
+  assert.equal(fs.existsSync(path.join(c.dataRoot,'newspaper/daily-schedule.json')),false);
+  assert.equal(fs.existsSync(path.join(c.dataRoot,'newspaper/weekly-schedule.json')),false);
+ }finally{rollbackRestore(c,job.id);server.closeAllConnections();await new Promise<void>(resolve=>server.close(()=>resolve()));}
+});
 
 test("撤销只允许最近成功导入，恢复导入前数据并保留旧浏览器备份边界",()=>{
  const source=context(),ctx=context();write(source,"watch-board.json",watch("导入"));write(ctx,"watch-board.json",watch("原"));

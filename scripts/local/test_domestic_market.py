@@ -1,6 +1,7 @@
 from pathlib import Path
 import sys
 import unittest
+import json
 from types import SimpleNamespace
 from datetime import datetime
 from zoneinfo import ZoneInfo
@@ -11,6 +12,33 @@ import domestic_market as domestic
 
 
 class DomesticMarketTests(unittest.TestCase):
+    def test_sina_minutes_preserve_native_interval_ohlcv_and_reject_other_markets(self):
+        rows=[{'day':'2026-12-28 09:31:00','open':'10','close':'11','low':'9','high':'12','volume':'100'},
+              {'day':'2026-12-28 09:32:00','open':'11','close':'12','low':'10','high':'13','volume':'200'}]
+        for period,scale in [('intraday',1),('five',5),('m15',15),('h1',60)]:
+            urls=[]
+            def get(url):
+                urls.append(url)
+                return SimpleNamespace(text='/* source */=('+json.dumps(rows)+');')
+            value=domestic.sina_minute_chart(('sh000001','上证','A股',''),period,get)
+            self.assertIn('symbol=sh000001',urls[0]);self.assertIn('scale='+str(scale),urls[0])
+            self.assertEqual(value['interval_minutes'],scale)
+            self.assertEqual(value['bars'][0][1:],[10,11,9,12,100])
+            self.assertIn('不复权',value['source'])
+        for spec,period in [(('hkHSI','','港股',''),'h1'),(('sh000001','','A股',''),'h4')]:
+            with self.assertRaises(ValueError):domestic.sina_minute_chart(spec,period,lambda _:self.fail('unsupported request'))
+
+    def test_sina_minutes_reject_bad_envelope_prices_duplicates_and_partial_series(self):
+        first={'day':'2026-12-28 09:31:00','open':'10','close':'11','low':'9','high':'12','volume':'100'}
+        second={**first,'day':'2026-12-28 09:32:00'}
+        for rows in [[],[first],[first,first],[second,first],[first,{**second,'open':'nan'}],
+                     [first,{**second,'low':'13'}],[first,{**second,'volume':'-1'}],[first,None],
+                     [first,{**second,'day':'bad-time'}]]:
+            with self.assertRaises((ValueError,TypeError)):
+                domestic.sina_minute_chart(('sh000001','','A股',''),'intraday',lambda _:SimpleNamespace(text='=('+json.dumps(rows)+');'))
+        with self.assertRaises(ValueError):
+            domestic.sina_minute_chart(('sh000001','','A股',''),'intraday',lambda _:SimpleNamespace(text='null'))
+
     def test_bse50_history_rejects_empty_invalid_and_intraday(self):
         for payload in ({'code': 'error'}, [], [{'day':'2026-12-18','open':'10','close':'11','low':'12','high':'9'}]):
             with self.assertRaises(ValueError):
