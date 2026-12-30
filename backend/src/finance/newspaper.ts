@@ -8,6 +8,7 @@ import { loadProviderProfile, withOutputSchema } from "../providers.ts";
 import { newsData } from "./news_hub.ts";
 import { cachedJin10 } from "./jin10.ts";
 import { z } from "zod";
+import { restrictPrivateFileAsync } from "../fsutil.ts";
 import { newspaperPlan, newspaperPeriod, newspaperCustomRange, readNewspaperPlan, fixedNewspaperPlan, fixedNewspaperPeriod, PublicationPlanError } from "./newspaper_plan.ts";
 
 type Context = { repoRoot: string; dataRoot: string };
@@ -84,8 +85,9 @@ const modelSelection = z.object({
   provider: z.string().min(1).max(80),
   model: z.string().trim().min(1).max(160).optional(),
   baseURL: z.string().trim().min(1).max(500).optional(),
+  apiKey: z.string().trim().min(1).max(2048).regex(/^\S+$/).optional(),
 }).strict().refine(selection => Object.hasOwn(newspaperAgents, selection.provider)
-  ? (selection.provider === codexProvider ? !selection.model || validCodexModelId(selection.model) : !selection.model || selection.model === (selection.provider === "cli-claude" ? "claude-code" : "codebuddy")) && !selection.baseURL
+  ? (selection.provider === codexProvider ? !selection.model || validCodexModelId(selection.model) : !selection.model || selection.model === (selection.provider === "cli-claude" ? "claude-code" : "codebuddy")) && !selection.baseURL && !selection.apiKey
   : Boolean(selection.model));
 type ModelSelection = z.infer<typeof modelSelection>;
 type NewspaperWriter = (systemPrompt: string, userPrompt: string, timeoutMs: number, signal?: AbortSignal, outputSchema?: unknown) => Promise<string>;
@@ -137,7 +139,8 @@ function selectionOptions(ctx: Context) {
 export function readNewspaperModel(ctx: Context) {
   const saved = modelSelection.safeParse(loadJson(selectionPath(ctx)));
   const options = selectionOptions(ctx);
-  return { selection: saved.success ? saved.data : null, options, locked: newspaperModelLocked() };
+  const selection = saved.success ? { provider: saved.data.provider, model: saved.data.model, baseURL: saved.data.baseURL } : null;
+  return { selection, hasApiKey: saved.success && Boolean(saved.data.apiKey), options, locked: newspaperModelLocked() };
 }
 
 /** Self-hosted instances belong to their operator; shared remote sessions remain locked. */
@@ -180,32 +183,54 @@ function resolveNewspaperApi(ctx: Context, selection: ModelSelection) {
   if (!option?.envKey || Boolean(selection.baseURL) !== (selection.provider === customProvider)) {
     throw new Error("请选择支持的模型 API，自定义接入需填写 Base URL。");
   }
-  const apiKey = process.env[option.envKey]?.trim();
-  if (!apiKey) throw new Error("后台尚未读到 " + option.envKey + "。请设置本机环境变量并重启 BBTrading。");
+  const apiKey = selection.apiKey ?? process.env[option.envKey]?.trim();
+  if (!apiKey) throw new Error("请填写出刊 API Key，或由部署者设置 " + option.envKey + " 环境变量。");
   try { return resolveDirectProvider(ctx.repoRoot, ctx.dataRoot, { ...selection, apiKey }); }
   catch { throw new Error("模型设置无法使用，请检查模型名和 Base URL。"); }
 }
 
-export async function saveNewspaperModel(ctx: Context, body: unknown, signal: AbortSignal) {
+const modelSaves = new Set<string>();
+
+export async function saveNewspaperModel(ctx: Context, body: unknown, signal: AbortSignal, complete = chatCompletion) {
+  if (newspaperModelLocked()) return { ok: false as const, message: "当前访问模式禁止修改出刊模型。" };
+  if (modelSaves.has(ctx.dataRoot)) return { ok: false as const, message: "正在保存出刊配置，请等待完成。" };
   const parsed = modelSelection.safeParse(body);
   if (!parsed.success) return { ok: false as const, message: "请填写有效的模型配置。" };
-  let write;
-  try { write = resolveNewspaperWriter(ctx, parsed.data); }
-  catch (error) { return { ok: false as const, message: (error as Error).message }; }
-  const token = "probe-" + randomUUID();
+  modelSaves.add(ctx.dataRoot);
+  const tmp = selectionPath(ctx) + "." + randomUUID() + ".tmp";
   try {
-    const result = await write("只输出用户提供的连接测试令牌。", token, 30_000, signal);
-    if (!result.includes(token) || signal.aborted) throw new Error();
-  } catch (error) {
-    if (Object.hasOwn(newspaperAgents, parsed.data.provider)) {
-      const message = error instanceof LocalAgentError ? error.message : "本机订阅连接测试未通过，请重试。";
-      return { ok: false as const, message };
+    const saved = modelSelection.safeParse(loadJson(selectionPath(ctx)));
+    const selection = parsed.data;
+    if (!selection.apiKey && saved.success && saved.data.provider === selection.provider && saved.data.baseURL === selection.baseURL) {
+      selection.apiKey = saved.data.apiKey;
     }
-    return { ok: false as const, message: "模型连接测试未通过，请检查 API 密钥、地址和模型权限后重试。" };
+    let write;
+    try { write = resolveNewspaperWriter(ctx, selection, complete); }
+    catch (error) { return { ok: false as const, message: (error as Error).message }; }
+    const token = "probe-" + randomUUID();
+    try {
+      const result = await write("只输出用户提供的连接测试令牌。", token, 30_000, signal);
+      if (!result.includes(token) || signal.aborted) throw new Error();
+    } catch (error) {
+      if (Object.hasOwn(newspaperAgents, parsed.data.provider)) {
+        const message = error instanceof LocalAgentError ? error.message : "本机订阅连接测试未通过，请重试。";
+        return { ok: false as const, message };
+      }
+      return { ok: false as const, message: "模型连接测试未通过，请检查 API 密钥、地址和模型权限后重试。" };
+    }
+    fs.mkdirSync(directory(ctx), { recursive: true });
+    fs.writeFileSync(tmp, "", { flag: "wx", mode: 0o600 });
+    await restrictPrivateFileAsync(tmp);
+    signal.throwIfAborted();
+    fs.writeFileSync(tmp, JSON.stringify(selection), { mode: 0o600 });
+    fs.renameSync(tmp, selectionPath(ctx));
+    return { ok: true as const, ...readNewspaperModel(ctx) };
+  } catch {
+    return { ok: false as const, message: "出刊配置保存未完成，请检查实例目录权限后重试。" };
+  } finally {
+    modelSaves.delete(ctx.dataRoot);
+    fs.rmSync(tmp, { force: true });
   }
-  fs.mkdirSync(directory(ctx), { recursive: true });
-  writeJson(selectionPath(ctx), parsed.data);
-  return { ok: true as const, ...readNewspaperModel(ctx) };
 }
 
 export function readNewspaper(ctx: Context) {

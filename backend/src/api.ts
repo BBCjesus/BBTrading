@@ -263,7 +263,7 @@ export function createApiServer(ctx: ServiceContext, opts: { token: string; cook
             return send(res, 403, { error: "remote_forbidden", message: "请在仅本机访问模式下修改出刊模型。" });
           }
           return await withRequestAbort(req, res, async signal => {
-            const result = await saveNewspaperModel(ctx, await readBody(req, 4096), signal);
+            const result = await saveNewspaperModel(ctx, await readBody(req, 8192), signal);
             return send(res, result.ok ? 200 : 400, result);
           });
         }

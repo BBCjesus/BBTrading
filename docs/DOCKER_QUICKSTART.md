@@ -20,7 +20,7 @@ docker compose -p bbtrading exec app node backend/src/container.ts access
 
 最后一条只在自己的终端显示私有访问链接；口令等于整个实例及已登录订阅的使用权，不截图公开、不进入日志或工单。默认地址 http://localhost:35931，仅宿主机可访问。首次进入默认自动出刊关闭/6小时、行情增强关闭、AI未配置。访问设置页选择已登录的订阅；保存出刊模型会执行连接测试并消耗额度，开发模拟通过不代表真实调用验收。
 
-API 出刊可使用 `core` 构建目标。在部署目录的私有 `.env` 中设置对应服务商的环境变量，例如 DeepSeek 用 `DEEPSEEK_API_KEY`，MiMo 用 `MIMO_API_KEY`，自定义兼容 API 用 `BB_NEWSPAPER_API_KEY`。修改后执行 `docker compose -p bbtrading up -d app` 让 Compose 应用新环境，再在页面选择并保存出刊模型。密钥由 Compose 在运行时传入，请勿提交 `.env`。
+API 出刊可使用 `core` 构建目标，在设置页填写 API Key 并测试保存。模型和密钥保存在 business 卷的 `newspaper/model.json`，权限为容器应用用户私有，以明文保存，API 只返回已保存状态。该文件排除在业务导出中，卷备份应按私密资料保护。也可在私有 `.env` 中设置原环境变量，例如 `DEEPSEEK_API_KEY`、`MIMO_API_KEY` 或自定义接入的 `BB_NEWSPAPER_API_KEY`，再执行 `docker compose -p bbtrading up -d app` 应用新环境。
 
 三家官方 CLI 由 `subscriptions` 目标在构建时安装；候选版本在 .env 中固定。它们不在应用 Node 锁文件内，传递依赖仍由各包解析；不要称为逐字节可复现镜像。版本存在性、隔离参数与 Linux 二进制可用性均待首次构建确认。只需要 API 时，将 `BBTRADING_IMAGE_TARGET=core` 后构建；不在运行时偷偷安装 CLI。基础镜像使用明确版本标签，正式分发前还需记录实际 digest。
 

@@ -273,6 +273,7 @@ export type FixedNewspaperPlan = { enabled: boolean; time: string; weekday?: num
 export type NewspaperPlanInfo = { plan: { enabled: boolean; hours: number; anchor: string }; perDay: number; nextTime: string; lastAttempt: string | null; daily: { plan: FixedNewspaperPlan; nextTime: string; lastAttempt: string | null }; weekly: { plan: FixedNewspaperPlan; nextTime: string; lastAttempt: string | null }; previews: Record<"hourly" | "daily" | "weekly", { edition: "hourly" | "daily" | "weekly"; startTime: string; endTime: string }> };
 export type NewspaperModelSettings = {
   selection: NewspaperModelSelection | null;
+  hasApiKey?: boolean;
   options: { id: string; label: string; model: string | null; envKey: string | null }[];
   locked: boolean;
 };
@@ -286,7 +287,7 @@ export const backend = {
   newspaperPlan: () => call<NewspaperPlanInfo>("/newspaper/plan"),
   saveNewspaperPlan: (plan: NewspaperPlanInfo["plan"]) => call<NewspaperPlanInfo>("/newspaper/plan", { method: "POST", body: JSON.stringify(plan) }),
   saveFixedNewspaperPlan: (edition: "daily" | "weekly", plan: FixedNewspaperPlan) => call<NewspaperPlanInfo>(`/newspaper/plan/${edition}`, { method: "POST", body: JSON.stringify(plan) }),
-  saveNewspaperModel: (selection: NewspaperModelSelection) => call<NewspaperModelSettings>("/newspaper/model", {
+  saveNewspaperModel: (selection: NewspaperModelSelection & { apiKey?: string }) => call<NewspaperModelSettings>("/newspaper/model", {
     method: "POST", body: JSON.stringify(selection),
   }),
   importPositions: (files: { name: string; content_base64: string }[], signal?: AbortSignal) => {

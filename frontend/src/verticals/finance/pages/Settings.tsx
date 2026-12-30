@@ -153,6 +153,7 @@ export function NewspaperModelCard() {
   const [provider, setProvider] = useState("");
   const [model, setModel] = useState<string>("");
   const [baseURL, setBaseURL] = useState("");
+  const [apiKey, setApiKey] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -185,7 +186,8 @@ export function NewspaperModelCard() {
     try {
       setSettings(await backend.saveNewspaperModel(subscription
         ? { provider, ...(provider === "cli-codex" ? { model } : {}) }
-        : { provider, model: model.trim(), ...(custom ? { baseURL: baseURL.trim() } : {}) }));
+        : { provider, model: model.trim(), ...(custom ? { baseURL: baseURL.trim() } : {}), ...(apiKey.trim() ? { apiKey: apiKey.trim() } : {}) }));
+      setApiKey("");
       setMessage("连接通过，配置已保存。可到报纸页点击“生成本期”。");
     } catch (e) {
       setError(e instanceof Error ? e.message : "保存失败，请重试。");
@@ -195,6 +197,7 @@ export function NewspaperModelCard() {
   function pickMode(method: ConnectionMode) {
     if (!settings || mode === method) return;
     setMode(method);
+    setApiKey("");
     const saved = settings.selection;
     const next = settings.options.find(item => item.id === saved?.provider && isCliProvider(item.id) === (method === "subscription"));
     setProvider(next?.id ?? (method === "subscription" ? "cli-codex" : ""));
@@ -209,7 +212,7 @@ export function NewspaperModelCard() {
       ? "配置成功 · 目前使用的模型：" + (settings.selection.model ?? (settings.selection.provider === "cli-codex" ? "Codex 默认模型（未指定）" : settings.options.find(item => item.id === settings.selection?.provider)?.label))
       : settings ? "尚未配置出刊 AI" : error ? "出刊配置暂不可用" : "正在读取出刊配置…"}</p>
     <ConnectionModes mode={mode} onChange={pickMode} disabled={!settings || busy || settings.locked}
-      apiHint="选择模型，API Key 由后台从环境变量读取。" />
+      apiHint="选择模型并填写出刊 API Key，保存在当前实例本机。" />
     <GlassCard className="mb-4">
     {settings && <form className="space-y-4 text-sm" onSubmit={save}>
       <fieldset disabled={busy || settings.locked} className="space-y-4">
@@ -218,6 +221,7 @@ export function NewspaperModelCard() {
           <select className={INPUT} value={provider} onChange={event => {
             const id = event.target.value;
             setProvider(id);
+            setApiKey("");
             setModel(settings.options.find(item => item.id === id)?.model ?? "");
             if (id !== provider) setBaseURL("");
             setMessage("");
@@ -236,9 +240,16 @@ export function NewspaperModelCard() {
           <input className={INPUT} value={baseURL} onChange={event => setBaseURL(event.target.value)}
             type="url" placeholder="https://你的网关地址/v1" required maxLength={500} />
         </label>}
+        {!subscription && <label className="block space-y-1 text-xs">
+          <span>API Key</span>
+          <input className={INPUT} type="password" autoComplete="new-password" maxLength={2048} value={apiKey}
+            onChange={event => setApiKey(event.target.value)}
+            placeholder={settings.hasApiKey && settings.selection?.provider === provider && (settings.selection.baseURL ?? "") === baseURL.trim() ? "已保存，留空沿用原密钥" : "填写出刊 API Key"} />
+          <span className="block text-muted-foreground">密钥保存在当前实例本机，供手动和自动出刊使用。更换密钥后测试并保存，业务备份和发行包均排除密钥。</span>
+        </label>}
       </fieldset>
       {subscription && <p className="text-xs text-muted-foreground">使用本机已登录的对应订阅工具；Codex使用所选模型，Claude与WorkBuddy使用各自默认模型。自动出刊也会使用这里保存的出刊配置。</p>}
-      {option?.envKey && <p className="text-xs text-muted-foreground">后台从环境变量 <code>{option.envKey}</code> 读取密钥。设置变量后请重启 BBTrading。</p>}
+      {option?.envKey && <p className="text-xs text-muted-foreground">也可沿用部署者设置的环境变量 <code>{option.envKey}</code>。</p>}
       {settings.locked && <p className="text-xs text-muted-foreground">仅本机访问模式可以修改出刊模型。</p>}
       <button type="submit" disabled={busy || settings.locked || !option || ((!subscription || provider === "cli-codex") && !model.trim()) || (custom && !baseURL.trim())}
         className={SAVE_BUTTON}>
