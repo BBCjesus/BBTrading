@@ -31,6 +31,42 @@ test('出刊仅将单次模型等待改为十分钟，三种订阅和API均沿�
  assert.equal(await api('S','U',600_000),content());
 });
 
+test('出刊 API 按来源能力请求 JSON，所有来源均收到完整结构要求',async()=>{
+ const ctx=fixture();
+ const schema={type:'object',properties:{stories:{type:'array'}},required:['stories']};
+ const previousKeys={custom:process.env.BB_NEWSPAPER_API_KEY,deepseek:process.env.DEEPSEEK_API_KEY,mimo:process.env.MIMO_API_KEY};
+ process.env.BB_NEWSPAPER_API_KEY='synthetic-test-only';
+ process.env.DEEPSEEK_API_KEY='synthetic-test-only';
+ process.env.MIMO_API_KEY='synthetic-test-only';
+ try {
+  const cases=[
+   {selection:{provider:'openai-compatible',baseURL:'https://example.com/v1',model:'synthetic'},format:undefined},
+   {selection:{provider:'deepseek',model:'deepseek-flash'},format:{type:'json_object'}},
+   {selection:{provider:'mimo',model:'mimo-v2.6-flash'},format:{type:'json_object'}},
+   {selection:{provider:'openai-compatible',baseURL:'https://api.deepseek.com',model:'deepseek-flash'},format:{type:'json_object'}},
+  ];
+  for(const {selection,format} of cases){
+   const api=resolveNewspaperWriter(ctx,selection,async req=>{
+    assert.deepEqual(req.responseFormat,format);
+    assert.match(String(req.messages[1]?.content),/stories/);
+    assert.match(String(req.messages[1]?.content),/required/);
+    return {message:{role:'assistant',content:content()},finishReason:'stop',usage:null,durationMs:1};
+   });
+   assert.equal(await api('S','U',600_000,undefined,schema),content());
+  }
+  const probe=resolveNewspaperWriter(ctx,{provider:'deepseek',model:'deepseek-flash'},async req=>{
+   assert.equal(req.responseFormat,undefined);
+   assert.equal(req.messages[1]?.content,'probe-token');
+   return {message:{role:'assistant',content:'probe-token'},finishReason:'stop',usage:null,durationMs:1};
+  });
+  assert.equal(await probe('S','probe-token',30_000),'probe-token');
+ } finally {
+  for(const [name,previous] of Object.entries({BB_NEWSPAPER_API_KEY:previousKeys.custom,DEEPSEEK_API_KEY:previousKeys.deepseek,MIMO_API_KEY:previousKeys.mimo})){
+   if(previous===undefined)delete process.env[name];else process.env[name]=previous;
+  }
+ }
+});
+
 test('失败按安全类别和阶段记录，不保存新刊、不重试、不泄露原始错误',async t=>{
  const warnings:unknown[][]=[];t.mock.method(console,'warn',(...args:unknown[])=>warnings.push(args));
  const cases:[()=>Promise<string>,string,string,string][]=[

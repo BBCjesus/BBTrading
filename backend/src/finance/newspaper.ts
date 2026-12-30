@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import { chatCompletion, DirectTransportError } from "../engines/direct_transport.ts";
 import { LocalAgentError, runLocalAgent, validCodexModelId } from "../local_agent_runtime.ts";
 import { defaultLlm, resolveDirectProvider, templateIds } from "../runtime_provider.ts";
-import { loadProviderProfile } from "../providers.ts";
+import { loadProviderProfile, withOutputSchema } from "../providers.ts";
 import { newsData } from "./news_hub.ts";
 import { cachedJin10 } from "./jin10.ts";
 import { z } from "zod";
@@ -154,10 +154,21 @@ export function resolveNewspaperWriter(ctx: Context, selection: ModelSelection |
   const provider = selection
     ? resolveNewspaperApi(ctx, selection)
     : resolveDirectProvider(ctx.repoRoot, ctx.dataRoot, defaultLlm(ctx.repoRoot, ctx.dataRoot));
-  return async (systemPrompt: string, userPrompt: string, timeoutMs: number, signal?: AbortSignal) => {
+  return async (systemPrompt: string, userPrompt: string, timeoutMs: number, signal?: AbortSignal, outputSchema?: unknown) => {
+    const shaped = withOutputSchema(userPrompt, outputSchema, provider.structuredOutput);
+    let responseFormat: Record<string, unknown> | undefined;
+    if (shaped.outputSchema) {
+      responseFormat = { type: "json_schema", json_schema: { name: "newspaper_issue", strict: false, schema: shaped.outputSchema } };
+    } else if (outputSchema) {
+      const host = new URL(provider.baseURL).hostname;
+      if (["api.deepseek.com", "api.xiaomimimo.com", "token-plan-cn.xiaomimimo.com"].includes(host)) {
+        responseFormat = { type: "json_object" };
+      }
+    }
     const result = await complete({
       baseURL: provider.baseURL, apiKey: provider.apiKey, model: provider.model, timeoutMs, signal,
-      messages: [{ role: "system", content: systemPrompt }, { role: "user", content: userPrompt }],
+      messages: [{ role: "system", content: systemPrompt }, { role: "user", content: shaped.prompt }],
+      ...(responseFormat ? { responseFormat } : {}),
     });
     if (result.finishReason === "length" || !result.message.content) throw new Error("incomplete response");
     return result.message.content;

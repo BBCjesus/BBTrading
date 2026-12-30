@@ -16,6 +16,14 @@ services:
     environment:
       BBTRADING_PUBLIC_URL: ${BBTRADING_PUBLIC_URL:-}
       BBTRADING_TRUSTED_PROXIES: ${BBTRADING_TRUSTED_PROXIES:-}
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+      MIMO_API_KEY: ${MIMO_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      ZAI_API_KEY: ${ZAI_API_KEY:-}
+      MOONSHOT_API_KEY: ${MOONSHOT_API_KEY:-}
+      DASHSCOPE_API_KEY: ${DASHSCOPE_API_KEY:-}
+      SELFHOSTED_API_KEY: ${SELFHOSTED_API_KEY:-}
+      BB_NEWSPAPER_API_KEY: ${BB_NEWSPAPER_API_KEY:-}
     volumes:
       - business:/state/data
       - config:/state/config

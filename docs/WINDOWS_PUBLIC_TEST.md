@@ -43,6 +43,6 @@
 
 压缩包旁有 SHA256 校验文件；包内 `package-manifest.json` 记录运行版本和文件摘要。反馈问题时提供操作步骤、错误提示和必要截图即可；不要发送 API Key、Token 或完整私人配置。
 
-本轮试用包包含尚未提交的行情、事件视界、投研资料和出刊改动，清单中`includesUncommittedChanges`为`true`，逐文件摘要用于核对包内实际内容；`sourceCommit`表示工作区基线，不代表这些改动已提交或推送到GitHub。旧`20261228-202757`包没有本轮事件视界与三计划等新增功能，请使用新包。
+本轮试用包含公开版出刊 API 的 JSON 输出适配。包内 `sourceCommit` 和 `includesUncommittedChanges` 记录实际打包来源，逐文件摘要可用于核对载荷。
 
 本包为试用候选，尚未在另一台干净 Win11 机器实测。自有内容、复用代码和第三方依赖按各自范围保留许可，见 `LICENSE`、`LICENSE-PUBLIC.md`、`LICENSE-BBLIFE.txt`、`THIRD_PARTY_NOTICES.md`、`runtime` 内的运行时许可及依赖自带的许可证。
