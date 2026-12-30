@@ -18,7 +18,7 @@ export function WatchBoard(){
  const [colorMode,setColorMode]=useState<WatchColorMode>(()=>{const value=storageGet("bb-watch-color-mode");return value==="red-up"||value==="green-up"?value:"market";});
  const [groupName,setGroupName]=useState(""),[renaming,setRenaming]=useState(false);
  const [deleteTarget,setDeleteTarget]=useState<{id:string;name:string}|null>(null);
- const [code,setCode]=useState(""),[name,setName]=useState(""),[candidate,setCandidate]=useState<WatchCandidate|null>(null);
+ const [code,setCode]=useState(""),[candidate,setCandidate]=useState<WatchCandidate|null>(null);
  const [quotes,setQuotes]=useState<Record<string,Item>>({}),[quoteError,setQuoteError]=useState("");
  const [selected,setSelected]=useState<Item|null>(null),[sort,setSort]=useState<"default"|"rise"|"fall">("default");
  const [context,setContext]=useState<{symbol:string;x:number;y:number}|null>(null),contextMenu=useRef<HTMLDivElement>(null);
@@ -40,8 +40,8 @@ export function WatchBoard(){
  async function addItem(){if(!state)return;setError("");if(!candidate){setError("请先从搜索结果选择标的。");return;}if(!enhanced&&isEnhancedSymbol(candidate.symbol,candidate.kind)){setError("增强行情已关闭，请先在管理标的中开启。");return;}const {symbol,kind}=candidate;
   setSaving(true);
   try{const d=await json<{items:Item[]}>(`/api/board?${new URLSearchParams({mode:"watch",symbols:JSON.stringify([symbol])})}`);const q=d.items[0];if(!q||q.price==null)throw new Error(kind==="contract"?"合约已在币安目录中确认，但当前未能取得报价，请稍后重试或检查网络。":"暂未取得该标的报价，请检查市场与代码后重试");
-   const ok=await save(putItem(state,{symbol,name:name.trim()||candidate.name||q.name||symbol,kind,groups:active==="all"?[]:[active]}));
-   if(ok){setQuotes(prev=>({...prev,[symbol!]:q}));setCode("");setName("");setCandidate(null);setAdd(false);}
+   const ok=await save(putItem(state,{symbol,name:candidate.name||q.name||symbol,kind,groups:active==="all"?[]:[active]}));
+   if(ok){setQuotes(prev=>({...prev,[symbol!]:q}));setCode("");setCandidate(null);setAdd(false);}
   }catch(e){setError(e instanceof Error?e.message:"添加失败");}finally{setSaving(false);}}
  const shown=(state?.items??[]).filter(i=>enhanced||!isEnhancedSymbol(i.symbol,i.kind)).filter(i=>active==="all"||i.groups.includes(active));
  const rows=sort==="default"?shown:[...shown].sort((a,b)=>{const x=quotes[a.symbol]?.change_pct,y=quotes[b.symbol]?.change_pct;return x==null?1:y==null?-1:sort==="rise"?y-x:x-y;});
@@ -58,9 +58,11 @@ export function WatchBoard(){
    </form>
    <p className="text-muted-foreground">每个标的可以加入多个分组；“全部”汇总去重显示。分组与自选保存在本机，不操作交易。</p>
   </div>}
-  {add&&<form onSubmit={e=>{e.preventDefault();void addItem();}} className="flex flex-wrap items-center gap-2 border-b border-border p-3 text-xs">
-   <WatchSymbolSearch value={code} picked={candidate} onChange={v=>{setCode(v);setCandidate(null);setName("");setError("");}} onPick={c=>{setCandidate(c);setError("");}}/>
-   <input aria-label="自选显示名称" value={name} onChange={e=>setName(e.target.value)} maxLength={80} placeholder="显示名称（可选）" className="rounded border border-border bg-background p-2"/><button disabled={saving||!candidate} className="rounded bg-primary/15 px-3 py-2 text-primary">{saving?"正在保存…":"加入自选"}</button><button type="button" onClick={()=>setAdd(false)} aria-label="关闭添加标的"><X className="h-4 w-4"/></button>
+  {add&&<form onSubmit={e=>{e.preventDefault();void addItem();}} className="flex items-start gap-2 border-b border-border p-3 text-xs">
+   <div className="w-80 min-w-0">
+    <WatchSymbolSearch value={code} picked={candidate} onChange={v=>{setCode(v);setCandidate(null);setError("");}} onPick={c=>{setCandidate(c);setError("");}}/>
+   </div>
+   <button disabled={saving||!candidate} className="shrink-0 whitespace-nowrap rounded bg-primary/15 px-3 py-2 text-primary">{saving?"正在保存…":"加入自选"}</button><button type="button" onClick={()=>setAdd(false)} aria-label="关闭添加标的" className="shrink-0 py-2"><X className="h-4 w-4"/></button>
   </form>}
   {quoteError&&<p role="status" className="px-4 py-2 text-xs text-warning">{quoteError}</p>}
   <div className="overflow-x-auto"><div style={{gridTemplateColumns:watchColumns}} className="grid min-w-[860px] justify-start gap-4 border-b border-border px-4 py-2 text-xs text-muted-foreground"><span>名称 / 代码</span><span className="text-right">最新价</span><button onClick={()=>setSort(sort==="default"?"rise":sort==="rise"?"fall":"default")} className="text-right">涨跌幅 {sort==="rise"?"↓":sort==="fall"?"↑":"↕"}</button><span className="text-right">成交量（日累计）</span><span className="text-right" title="最近交易日累计成交量与上一交易日全日量比较，非同一时刻同比；币安按UTC自然日">较前一日全日量</span></div>

@@ -154,7 +154,7 @@ pause
     (stage / '启动公开版.cmd').write_bytes(launcher.replace('\n', '\r\n').encode('utf-8'))
     (stage / '停止公开版.cmd').write_bytes(stopper.replace('\n', '\r\n').encode('utf-8'))
     manifest = {
-        'product': 'BBTrading 公开版 Win11 x64 测试包', 'builtAt': datetime.now(timezone.utc).isoformat(),
+        'product': 'BBTrading 公开版 Win11 x64', 'builtAt': datetime.now(timezone.utc).isoformat(),
         'sourceBranch': subprocess.check_output(['git', 'branch', '--show-current'], cwd=ROOT, text=True).strip(),
         'sourceCommit': subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip(),
         'includesUncommittedChanges': bool(subprocess.check_output(['git', 'status', '--porcelain'], cwd=ROOT)),

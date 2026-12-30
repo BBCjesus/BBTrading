@@ -1,5 +1,7 @@
 # BBTrading
 
+当前功能已由用户确认作为公开发行版。Windows 便携包从已提交源码生成，包内 `sourceCommit` 可与 GitHub main 核对。公开版 Docker 与 Windows 共用业务源码，Docker 的镜像构建和容器运行仍待验收。
+
 Docker 自托管候选（Linux x64、独立 Compose 实例）见 [安装](docs/DOCKER_QUICKSTART.md)、[订阅登录](docs/DOCKER_AI_LOGIN.md)、[局域网与域名反代](docs/DOCKER_NETWORK.md)、[维护恢复](docs/DOCKER_MAINTENANCE.md)和[架构](docs/DOCKER_ARCHITECTURE.md)。当前仅模拟验证，未构建镜像或验收容器、真实登录；Windows 试用和正式实例保持独立。
 
 公开版采用分范围许可：自有原创新增与修改适用 [自有内容许可](LICENSE-PUBLIC.md)，复用黑板适用 [BBLife 许可](LICENSE-BBLIFE.txt)；原 MIT 继承代码及第三方授权继续保留，见 LICENSE 和 THIRD_PARTY_NOTICES.md。对外称“源码公开、限制商用”，不宣称整个项目统一受限或统一采用 MIT。

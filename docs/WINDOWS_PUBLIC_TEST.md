@@ -1,4 +1,4 @@
-# BBTrading 公开版 · Win11 测试包
+# BBTrading 公开版 · Windows 发行包
 
 适用 Windows 11 x64（Intel/AMD 64 位）。本包自带 Node 与 Python 运行环境，不需要先安装 Node、Python、npm 或开发工具，不修改系统 PATH，不需要管理员权限。
 
@@ -9,7 +9,7 @@
 
 包内文件属于可查看的应用代码与依赖，不是隐藏源码的加密安装程序。首次启动没有个人业务数据或 AI 凭据；不要用真实账户记录作为测试样本。
 
-## 测试内容
+## 功能与使用
 
 保留行情、自选、资讯、报纸、基础投研、决策卡、事件视界和投研 GPT。全球市场支持管理标的，默认不显示创业板50、科创50、纳斯达克100、SQQQUSDT，不提供游戏币模块。
 
@@ -47,4 +47,4 @@
 
 本轮试用包含公开版出刊 API 的 JSON 输出适配。包内 `sourceCommit` 和 `includesUncommittedChanges` 记录实际打包来源，逐文件摘要可用于核对载荷。
 
-本包为试用候选，尚未在另一台干净 Win11 机器实测。自有内容、复用代码和第三方依赖按各自范围保留许可，见 `LICENSE`、`LICENSE-PUBLIC.md`、`LICENSE-BBLIFE.txt`、`THIRD_PARTY_NOTICES.md`、`runtime` 内的运行时许可及依赖自带的许可证。
+用户已确认本轮功能作为公开发行版，发行包从已提交源码生成，清单中的 `sourceCommit` 对应 GitHub 源码版本。不同机器的网络和模型可用性依实际环境确认。自有内容、复用代码和第三方依赖按各自范围保留许可，见 `LICENSE`、`LICENSE-PUBLIC.md`、`LICENSE-BBLIFE.txt`、`THIRD_PARTY_NOTICES.md`、`runtime` 内的运行时许可及依赖自带的许可证。
