@@ -2,6 +2,8 @@
 
 适用 Windows 11 x64（Intel/AMD 64 位）。本包自带 Node 与 Python 运行环境，不需要先安装 Node、Python、npm 或开发工具，不修改系统 PATH，不需要管理员权限。
 
+从 [v1.0.0 发行页](https://github.com/BBCjesus/BBTrading/releases/tag/v1.0.0)下载 `BBTrading-public-win11-x64-20261230-115017.zip` 和同名 `.zip.sha256` 校验文件。GitHub 自动生成的 Source code 归档仅包含源码，不是便携程序包。
+
 1. 将 ZIP 完整解压到可写目录，例如 `D:\Apps\BBTradingPublic`。不要直接在压缩包里运行，也不要覆盖已有版本目录。
 2. 双击 `启动公开版.cmd`，保持启动窗口打开；启动期间显示阶段加载提示，健康检查通过后会自动打开浏览器。首次进入页面会提醒按 Ctrl+D 加入收藏夹；下次访问前仍需先启动程序。
 3. 默认地址是 `http://127.0.0.1:35931`。只监听本机，不开放局域网或公网，不注册自启服务。自动出刊默认关闭、周期默认6小时，行情增强默认关闭；若端口被占用会明确报错，不自动换端口。

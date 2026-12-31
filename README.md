@@ -30,14 +30,14 @@ BBTrading 公开版面向希望自己整理市场资料、记录研究判断的�
 
 | 方式 | 环境要求 | 当前状态与说明 |
 | --- | --- | --- |
-| Windows 便携包 | Windows 11 x64、浏览器；包内自带 Node.js 和 Python | 1.0.0 发行包已就绪，完成本机解压启停验证，下载链接待补充 |
+| Windows 便携包 | Windows 11 x64、浏览器；包内自带 Node.js 和 Python | [下载 1.0.0 发行包](https://github.com/BBCjesus/BBTrading/releases/download/v1.0.0/BBTrading-public-win11-x64-20261230-115017.zip)，已完成本机解压启停验证 |
 | Docker 部署 | Linux x64、Docker Engine 和 Compose v2 或以上，下载镜像需联网 | GHCR 公开镜像已发布，匿名拉取与独立新卷启动验证通过；真实订阅登录仍待验收。见 [Docker 安装](#docker-安装) |
 
 行情、资讯获取和在线 AI 调用需要网络。模型 API 或订阅 CLI 的账号、密钥及费用由用户自行管理。
 
 ### Windows 解压与启动
 
-Windows 发行包已就绪，公开下载链接待补充。取得完整程序包后，按以下步骤使用。
+下载 [Windows 程序包](https://github.com/BBCjesus/BBTrading/releases/download/v1.0.0/BBTrading-public-win11-x64-20261230-115017.zip)与 [SHA256 校验文件](https://github.com/BBCjesus/BBTrading/releases/download/v1.0.0/BBTrading-public-win11-x64-20261230-115017.zip.sha256)，发行说明见 [v1.0.0](https://github.com/BBCjesus/BBTrading/releases/tag/v1.0.0)。取得完整程序包后，按以下步骤使用。
 
 1. 确认下载的是 **BBTrading-public-win11-x64-日期时间.zip** 程序包，内含 `runtime`、`scripts` 和启动文件。GitHub 的 **Code → Download ZIP** 或 **Source code** 归档仅包含源码，需要另行准备运行环境和构建产物。
 2. 右键 ZIP，选择“全部解压缩”，放到一个新的可写目录。进入解压后的程序文件夹，双击 **启动公开版.cmd**。
@@ -118,7 +118,7 @@ docs/         使用与开发文档
 
 ## 更新与下载
 
-当前公开版版本为 **1.0.0**。Windows 发行包已制作，公开程序包下载地址尚待补充；Docker 公开镜像 `1.0.0-20261231` 已发布至 GHCR，安装步骤见[Docker 安装](#docker-安装)。
+当前公开版版本为 **1.0.0**。Windows 程序包与校验文件已发布，见 [v1.0.0 下载与发行说明](https://github.com/BBCjesus/BBTrading/releases/tag/v1.0.0)；Docker 公开镜像 `1.0.0-20261231` 已发布至 GHCR，安装步骤见[Docker 安装](#docker-安装)。
 
 版本变化见 [CHANGELOG.md](CHANGELOG.md)。Windows 包内的 `package-manifest.json` 记录源码提交、未提交改动标记与载荷摘要，压缩包旁的 `.sha256` 文件可用于核对下载完整性。
 
