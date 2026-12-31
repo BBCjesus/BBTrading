@@ -25,10 +25,10 @@ Web重用已有访问门，外部Origin校验后才改写成API接受的回环Or
 
 实现：backend/src/container.ts、container_runtime.ts、container_web.ts。自托管环境只额外开放出刊模型配置；远程分享原有锁定、程序路径修改限制、模型地址规则与公开版产品边界保留。保存模型会真实连接测试，模拟开发不执行该真实路径。
 
-Node/Python基础版本与应用Node锁文件沿用。docker/requirements-linux-x64.lock.txt来自已验证Windows包的完整版本清单，尚未经Linux安装。mootdx声明py-mini-racer，AkShare声明mini-racer，两者重叠py_mini_racer模块；构建明确让现代实现最后安装并做pip check、导入与JS执行检查。历史研究锁不改，ARM64不宣称支持。
+Node/Python基础版本与应用Node锁文件沿用。docker/requirements-linux-x64.lock.txt来自已验证Windows包的完整版本清单，已通过本次Linux x64镜像安装。mootdx声明py-mini-racer，AkShare声明mini-racer，两者重叠py_mini_racer模块；构建明确让现代实现最后安装并做pip check、导入与JS执行检查。历史研究锁不改，ARM64不宣称支持。
 
-本轮验收：后端类型检查、Compose YAML结构检查；新增Web/状态/订阅环境、已有模型目录及出刊计划共11项定向测试通过。已有CLI模拟回归中三家认证和调用路径通过；Windows沙盒内两项进程树清理失败，沙盒外定向复验2项通过，不修改原CLI运行逻辑。没有宣称全量历史测试通过。尚缺镜像构建、容器启停、真实登录续期、反代、真实模型与异机恢复。许可见根目录四份许可及docker/README-runtime.md；个人构建不等于已获准再分发含第三方CLI的镜像。
+既有验收：后端类型检查、Compose YAML结构检查；新增Web/状态/订阅环境、已有模型目录及出刊计划共11项定向测试通过。已有CLI模拟回归中三家认证和调用路径通过；Windows沙盒内两项进程树清理失败，沙盒外定向复验2项通过，不修改原CLI运行逻辑。本次补充WSL Ubuntu下完整镜像构建、隔离容器启停、模拟出刊、CLI版本启动及重启持久化验证；容器初始化修复后6项容器测试与后端类型检查通过。没有宣称全量历史测试通过。尚缺真实登录续期、反代、真实模型与异机恢复。许可见根目录四份许可及docker/README-runtime.md；个人构建不等于已获准再分发含第三方CLI的镜像。
 
 本次提交前核对官方npm的Codex0.180.0元数据可用，两条Docker候选均固定此版本，与bb受控Code Mode最低版本一致。不以元数据存在代替Linux构建、登录或沙箱验收。
 
-公开版 Docker 候选已合入 main，与 Windows 公开版共用业务源码。bb 候选仍在独立功能分支，端口、Compose 项目和卷独立。Git 合并只同步源码，镜像构建、容器运行及真实订阅仍待验收。
+公开版Docker与Windows公开版共用业务源码。bb候选仍在独立功能分支，端口、Compose项目和卷独立。本次公开版容器修复随部署文档同步，`1.0.0-20261231`镜像已发布至GHCR；匿名拉取与独立新卷启动通过，真实订阅仍待验收。普通用户使用 `docker/compose.release.yaml` 拉取固定摘要，根目录 `compose.yaml` 保留给源码构建。

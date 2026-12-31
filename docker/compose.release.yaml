@@ -1,0 +1,49 @@
+# Prebuilt-image deployment. No source checkout or local build is required.
+# Publication status and installation instructions: ../README.md
+services:
+  app:
+    image: ghcr.io/bbcjesus/bbtrading:1.0.0-20261231@sha256:ebbe64dcc85485004e1c9d4b7d404633f367c0a62a22316d3e6a36ec1a2a1331
+    platform: linux/amd64
+    init: true
+    user: "1000:1000"
+    ports:
+      - "${BBTRADING_BIND_ADDRESS:-127.0.0.1}:${BBTRADING_PORT:-35931}:8080"
+    environment:
+      BBTRADING_PUBLIC_URL: ${BBTRADING_PUBLIC_URL:-}
+      BBTRADING_TRUSTED_PROXIES: ${BBTRADING_TRUSTED_PROXIES:-}
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+      MIMO_API_KEY: ${MIMO_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      ZAI_API_KEY: ${ZAI_API_KEY:-}
+      MOONSHOT_API_KEY: ${MOONSHOT_API_KEY:-}
+      DASHSCOPE_API_KEY: ${DASHSCOPE_API_KEY:-}
+      SELFHOSTED_API_KEY: ${SELFHOSTED_API_KEY:-}
+      BB_NEWSPAPER_API_KEY: ${BB_NEWSPAPER_API_KEY:-}
+    volumes:
+      - business:/state/data
+      - config:/state/config
+      - agents:/state/agents
+    read_only: true
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,mode=1777,size=512m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    stop_grace_period: 15s
+    healthcheck:
+      test: ["CMD", "node", "backend/src/container.ts", "health"]
+      interval: 30s
+      timeout: 5s
+      start_period: 45s
+      retries: 3
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  business:
+  config:
+  agents:

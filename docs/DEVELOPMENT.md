@@ -1,4 +1,41 @@
-# 开发与验证
+# 开发与高级使用
+
+## 选择开发环境
+
+开发工作都需要修改项目源码，可以在宿主机运行，也可以使用 Docker 提供运行环境。代码编辑器可以位于宿主机，构建与执行放在容器中。
+
+| 方式 | 环境与修改流程 | 适合的场景 |
+| --- | --- | --- |
+| 本地源码运行 | 自行准备 Node.js、Python 和匹配依赖，修改源码后按需重启服务或重新构建前端 | 频繁修改页面、调试程序 |
+| 使用现有 Docker 方案开发 | 在源码目录修改代码，再重新构建镜像并重建独立测试容器 | 检查 Linux 依赖、打包与部署行为 |
+
+当前 Dockerfile 在镜像构建阶段复制源码并生成前端产物，Compose 只挂载业务、配置和登录状态卷。因此编辑宿主机源码后，需要重新构建镜像才能让容器使用新代码。已完成 WSL Ubuntu 下的隔离容器验证，真实订阅登录与模型调用仍待验收，具体步骤见 [Docker 安装](DOCKER_QUICKSTART.md)。
+
+## 本地源码运行
+
+需要 Node.js 22.18 或以上、Python 及匹配依赖，Node 依赖按前后端各自的 `package-lock.json` 准备。Windows 隔离启动入口为 `scripts/start-public-lite.ps1`，须显式指定已有 Python 解释器，前端读取 `frontend/dist`。源码启动前先构建前端，具体依赖边界和启动方式见 [公开版隔离试用](PUBLIC_LITE.md#本机隔离试用)。
+
+开发与部署都应使用独立配置和测试数据。共享相同业务源码，可以让修改分别通过 Windows 与 Docker 验证。以下保留本机工程的既有维护约定。
+
+## 自行构建 Docker 镜像
+
+本节供开发者及镜像维护者使用。普通用户使用已发布的GHCR镜像，下载地址和运行入口见[首页 Docker 安装](../README.md#docker-安装)。
+
+取得仓库访问权限后，在 Linux x64 主机安装 Docker Engine、Compose 和 Git，然后执行以下命令。
+
+```sh
+git clone https://github.com/BBCjesus/BBTrading.git
+cd BBTrading
+cp docker/.env.example .env
+docker compose -p bbtrading build
+docker compose -p bbtrading up -d
+docker compose -p bbtrading ps
+docker compose -p bbtrading exec app node backend/src/container.ts access
+```
+
+构建需要访问 Docker Hub、Debian、npm 和 PyPI。代码和依赖由 Dockerfile 打包进镜像，修改源码后须重新构建。最后一条命令在本人终端显示私有访问链接，默认仅供宿主机访问。订阅工具登录、持久化和部署细节见 [Docker 安装](DOCKER_QUICKSTART.md)。
+
+## 本机开发与验证约定
 
 源码按独立工作树维护，当前公开版仅在 `H:/Engineering/BBTrading/public-worktree` 修改和验证。下文旧实例历史不作为本工作树的启动依据，公开版隔离试用见 [PUBLIC_LITE](PUBLIC_LITE.md)。
 

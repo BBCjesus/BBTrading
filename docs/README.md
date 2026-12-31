@@ -1,6 +1,6 @@
 # BBTrading 维护文档入口
 
-Docker 自托管候选文档：[安装](DOCKER_QUICKSTART.md) → [AI 登录](DOCKER_AI_LOGIN.md) → [网络与反代](DOCKER_NETWORK.md) → [维护恢复](DOCKER_MAINTENANCE.md) → [架构](DOCKER_ARCHITECTURE.md)。仅 Linux x64，当前没有镜像构建、容器运行或真实订阅验收证据。
+Docker 自托管文档：[安装](DOCKER_QUICKSTART.md) → [AI 登录](DOCKER_AI_LOGIN.md) → [网络与反代](DOCKER_NETWORK.md) → [维护恢复](DOCKER_MAINTENANCE.md) → [架构](DOCKER_ARCHITECTURE.md)。Linux x64公开镜像已发布至GHCR，匿名拉取和独立新卷启动通过；真实订阅登录与模型调用仍待验收。普通部署使用[镜像配置](../docker/compose.release.yaml)，源码构建见[开发与高级使用](DEVELOPMENT.md)。
 
 更新：2026-11-28。本文档随源码迁移；本机数据、配置、环境与报告不会随 Git clone 自动恢复。
 

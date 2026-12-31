@@ -5,10 +5,10 @@ import type { LocalAgentId } from "./local_agent_runtime.ts";
 
 export interface ContainerState { root: string; data: string; config: string; agents: string }
 
-function privateDirectory(dir: string): void {
+function privateDirectory(dir: string, writable = true): void {
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   if (fs.lstatSync(dir).isSymbolicLink() || !fs.statSync(dir).isDirectory()) throw new Error("实例目录必须是实际目录");
-  fs.accessSync(dir, fs.constants.R_OK | fs.constants.W_OK);
+  fs.accessSync(dir, fs.constants.R_OK | (writable ? fs.constants.W_OK : 0));
 }
 
 function createPrivate(file: string, value: string): void {
@@ -21,7 +21,8 @@ function createPrivate(file: string, value: string): void {
 export function initializeContainer(root: string): ContainerState {
   if (!path.isAbsolute(root)) throw new Error("BBTRADING_STATE_ROOT 必须是绝对路径");
   const state = { root, data: path.join(root, "data"), config: path.join(root, "config"), agents: path.join(root, "agents") };
-  for (const dir of [root, state.data, state.config, state.agents]) privateDirectory(dir);
+  privateDirectory(root, false);
+  for (const dir of [state.data, state.config, state.agents]) privateDirectory(dir);
   for (const agent of ["codex", "claude", "codebuddy"]) privateDirectory(path.join(state.agents, agent));
   const config = path.join(state.config, "config.json");
   const existing = fs.existsSync(config);

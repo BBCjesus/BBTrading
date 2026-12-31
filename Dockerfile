@@ -8,6 +8,7 @@ RUN npm ci --no-audit --no-fund
 COPY frontend/ ./
 COPY backend/src/ /build/backend/src/
 COPY docs/PUBLIC_USER_GUIDE.md /build/docs/PUBLIC_USER_GUIDE.md
+COPY LICENSE LICENSE-PUBLIC.md LICENSE-BBLIFE.txt THIRD_PARTY_NOTICES.md /build/
 RUN npm run build
 
 FROM node AS backend
@@ -26,8 +27,8 @@ RUN ln -s /usr/local/lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
     && ln -s /usr/local/lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx \
     && python -m venv /opt/python
 COPY docker/requirements-linux-x64.lock.txt /opt/requirements-linux-x64.lock.txt
-RUN /opt/python/bin/pip install --no-cache-dir -r /opt/requirements-linux-x64.lock.txt \
-    && /opt/python/bin/pip install --no-cache-dir --no-deps --force-reinstall mini-racer==0.14.1 \
+RUN --mount=type=cache,id=bbtrading-pip,target=/root/.cache/pip /opt/python/bin/pip install -r /opt/requirements-linux-x64.lock.txt \
+    && /opt/python/bin/pip install --no-deps --force-reinstall mini-racer==0.14.1 \
     && /opt/python/bin/pip check \
     && /opt/python/bin/python -c "import requests,pandas,akshare,baostock,mootdx,numpy; from py_mini_racer import MiniRacer; assert MiniRacer().eval('1+1') == 2"
 WORKDIR /app
