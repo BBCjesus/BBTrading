@@ -31,7 +31,7 @@ BBTrading 公开版面向希望自己整理市场资料、记录研究判断的�
 | 方式 | 环境要求 | 当前状态与说明 |
 | --- | --- | --- |
 | Windows 便携包 | Windows 11 x64、浏览器；包内自带 Node.js 和 Python | [下载 1.0.0 发行包](https://github.com/BBCjesus/BBTrading/releases/download/v1.0.0/BBTrading-public-win11-x64-20261230-115017.zip)，已完成本机解压启停验证 |
-| Docker 部署 | Linux x64、Docker Engine 和 Compose v2 或以上，下载镜像需联网 | GHCR 公开镜像已发布，匿名拉取与独立新卷启动验证通过；真实订阅登录仍待验收。见 [Docker 安装](#docker-安装) |
+| Docker 部署 | Linux x64、Docker Engine 和 Compose v2 或以上；安装向导另需 Bash 和 Git | GHCR 公开镜像支持匿名拉取；可用向导首次安装，也可手动配置。见 [Docker 安装](#docker-安装) |
 
 行情、资讯获取和在线 AI 调用需要网络。模型 API 或订阅 CLI 的账号、密钥及费用由用户自行管理。
 
@@ -58,7 +58,29 @@ Docker 版面向 Linux x64 主机，普通用户拉取预构建镜像即可启�
 
 安装前需准备 Docker Engine、Compose v2 或以上，确认 `docker version` 和 `docker compose version` 可运行。宿主机无需另装 Node.js 或 Python。部署主机需要能访问镜像下载地址，使用行情、资讯与 AI 时还需访问各自的数据或模型服务。
 
-1. 建立独立安装目录，将[镜像部署配置原文件](https://raw.githubusercontent.com/BBCjesus/BBTrading/v1.0.0/docker/compose.release.yaml)保存为该目录内的 `compose.yaml`。无需下载整份源码，勿将 GitHub 网页另存为 HTML。
+推荐首次安装使用向导。在 Linux Bash 中执行：
+
+```sh
+git clone https://github.com/BBCjesus/BBTrading.git
+cd BBTrading
+bash install.sh
+```
+
+按提示选择新的安装目录、访问方式和端口，输入 `yes` 后拉取固定摘要镜像并启动。默认安装目录为 `~/bbtrading`，默认仅本机访问；也可选择可信局域网 HTTP 或本机已有 HTTPS 反向代理。向导不安装 Docker、不配置证书或防火墙，不覆盖已有目录。局域网 HTTP 不加密，仅用于可信网络。
+
+成功后显示私有访问链接，之后使用安装目录中的管理入口：
+
+```sh
+bash ~/bbtrading/manage.sh status
+bash ~/bbtrading/manage.sh stop
+bash ~/bbtrading/manage.sh start
+```
+
+自选安装目录时替换上述路径。安装配置与 Compose 文件保存在该目录；业务、配置和登录状态仍保存在独立 Docker 命名卷，浏览器记录需另外导出。详细操作与失败处理见 [Docker 安装](docs/DOCKER_QUICKSTART.md)。
+
+不使用向导时，也可手动安装：
+
+1. 建立独立安装目录，将[镜像部署配置原文件](https://raw.githubusercontent.com/BBCjesus/BBTrading/v1.0.0/docker/compose.release.yaml)保存为该目录内的 `compose.yaml`。此方式无需下载整份源码，勿将 GitHub 网页另存为 HTML。
 2. 在该目录的终端执行：
 
    ```sh

@@ -6,7 +6,45 @@
 
 固定摘要为 `sha256:ebbe64dcc85485004e1c9d4b7d404633f367c0a62a22316d3e6a36ec1a2a1331`，发行配置同时锁定标签与摘要。ARM架构不在当前支持范围，更多载荷信息见 [发行清单](RELEASE_MANIFEST.md)。
 
-## 安装与启动
+## 向导首次安装
+
+另需 Bash 和 Git。在 Linux Bash 中运行：
+
+```sh
+git clone https://github.com/BBCjesus/BBTrading.git
+cd BBTrading
+bash install.sh
+```
+
+向导检查本机 Docker、Compose 和 Linux amd64 支持；选择新的安装目录（默认 `~/bbtrading`）、访问方式和宿主端口（默认35931），显示配置摘要后输入 `yes` 才安装。不使用sudo，不安装依赖，不连接远程Docker，不修改证书、DNS、防火墙或其他实例。
+
+| 访问方式 | 选择与准备 |
+| --- | --- |
+| 仅部署主机（默认） | 监听127.0.0.1，在部署主机浏览器访问 |
+| 可信局域网HTTP | 输入部署主机已配置的私有IPv4；需 `ip` 命令核对本机地址，HTTP不加密，不用于公网 |
+| 域名与已有HTTPS反代 | 输入域名及容器实际看到的精确代理IPv4；代理须位于本机并接入向导显示的回环上游，详见 [网络说明](DOCKER_NETWORK.md) |
+
+向导只接受不存在的目录，上一级须存在且可写，路径不能经过符号链接。已有安装不覆盖、不升级；同一源码可创建多个独立安装，每次使用不同项目名和三个命名卷，端口也须独立。
+
+拉取使用固定标签与摘要，不登录GHCR、不构建镜像；拉取失败不创建安装目录。成功后保存 `compose.yaml`、私有 `.env`、`manage.sh` 和安装标识，等待容器健康后显示私有访问链接。向导不要求API密钥，也不代替用户登录订阅或开启自动计划。
+
+若启动或健康检查失败，只停止本次新项目的应用，保留目录与卷供排查，不删除数据。不要覆盖失败目录重新安装；先用其中 `manage.sh status`、`logs` 查看。未完成安装不能通过 `manage.sh start` 自动接管。
+
+默认目录下使用：
+
+```sh
+bash ~/bbtrading/manage.sh status
+bash ~/bbtrading/manage.sh stop
+bash ~/bbtrading/manage.sh start
+bash ~/bbtrading/manage.sh access
+bash ~/bbtrading/manage.sh logs
+```
+
+自选目录时替换路径。管理命令只针对该目录记录的项目；`access`显示私有链接，日志或截图公开前核对是否含私人内容。它不提供删除卷或自动升级功能。
+
+向导已通过独立虚构环境与模拟Docker回归；真实安装仍应在自己的Linux主机核对网络、权限和健康状态。已有镜像的验证范围见 [发行清单](RELEASE_MANIFEST.md)。
+
+## 手动安装与启动
 
 1. 建立新的独立安装目录，下载 [发行版 Compose 配置](https://raw.githubusercontent.com/BBCjesus/BBTrading/v1.0.0/docker/compose.release.yaml)，保存为 `compose.yaml`。不要将GitHub网页另存成HTML；文件应以 `services:` 配置开头（注释除外）。
 2. 在该目录执行：

@@ -26,6 +26,10 @@ docker compose -p bbtrading-dev exec app node backend/src/container.ts access
 
 ## 修改与验证
 
+首次安装向导位于根目录 `install.sh`，安装后的管理入口为 `docker/manage.sh`，复用发行Compose且不构建镜像。修改这些脚本时可运行 `python -B -m unittest discover -s scripts/tests -p test_docker_install.py -v`；测试仅使用虚构目录和模拟Docker/IP/端口命令，不拉镜像、不操作真实实例。测试需要Bash，Windows可通过环境变量 `BBTRADING_TEST_BASH` 指定已有Git Bash解释器。
+
+Compose项目名隔离和启动参数参照官方 [项目名说明](https://docs.docker.com/compose/how-tos/project-name/) 与 [compose up](https://docs.docker.com/reference/cli/docker/compose/up/)。安装及管理命令显式使用记录的项目名，不依赖当前目录名或终端继承的Compose项目名。
+
 先读入口、相关代码和现有测试。只修改服务于任务的内容，保留存储格式、IndexedDB名称与旧字段兼容，不顺手重构或更新依赖。
 
 在当前工作区运行与改动直接相关的类型检查、定向测试和构建，命令见 [常用命令](COMMANDS.md)。Bug先复现失败路径，再修复并复验；模拟模型、模拟时间和虚构业务用于开发检查，不把它们说成真实订阅或异机验收。

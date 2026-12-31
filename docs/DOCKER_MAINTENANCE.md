@@ -2,6 +2,8 @@
 
 安装状态和支持边界见[快速入门](DOCKER_QUICKSTART.md)。普通用户使用[预构建镜像配置](../docker/compose.release.yaml)，无需在部署主机编译源码。保留原Compose文件、.env、镜像版本/摘要及实际CLI版本，不使用latest自动更新；新CLI版本应验证隔离参数和事件协议。运行时不自动安装依赖或修改宿主环境。Compose未设置自动重启策略，由部署者决定运行周期；未启动时自动出刊不会准时执行。
 
+通过首次向导安装的实例，日常使用安装目录内 `bash manage.sh status|start|stop|logs|access`。该入口读取本目录保存的随机项目名；不要直接套用下文手动安装默认的 `-p bbtrading`。升级前记录安装目录内 `.bbtrading-project` 的项目名，在同一目录使用该名字替换示例中的 `bbtrading`，保留 `.env`、Compose配置及三个原卷。`install.sh` 只创建新安装，不用于已有实例的升级或修复。
+
 日常查看：`docker compose -p bbtrading ps`、`docker compose -p bbtrading logs --tail=100 app`。健康检查验证内部API和Web访问门，不调用模型、不抓行情。日志轮换10MiB×3；错误不输出token。访问链接仅用专门access命令在私有终端查看。遇401检查访问cookie；域名403核对公开地址、Host和代理真实来源；CLI不可用先检查官方登录和版本，勿直接放宽工具限制或启用privileged。
 
 升级前先在原浏览器导出完整JSON，再保护business/config/agents三个卷和私有.env。停止写入后分别归档，限制访问权限；卷不加密，agents与配置含凭据，不能公开上传。业务JSON不含模型凭据和出刊计划。仅做卷备份会漏掉浏览器IndexedDB/localStorage；多个浏览器分别导出。原保护副本和未完成恢复任务也保留在business卷，不自行清理。
