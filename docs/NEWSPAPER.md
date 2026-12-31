@@ -38,4 +38,4 @@ API 出刊在设置页填写模型和 API Key，测试成功后保存至当前�
 
 ## 验证边界
 
-定向验证使用独立`.local`虚构实例和模拟模型：`backend/test/newspaper_plan.test.ts`、`backend/test/newspaper_manual.test.ts`、`backend/test/application_backup.test.ts`，以及`frontend/test/browser/verify-newspaper.mjs`和原有`verify-settings-backup.mjs --paper-only`。验证计划独立、同刻串行、范围复用、恢复保护、刷新保存和按刊物显示状态；不读写真实计划，不调用真实AI，不代表异机网络或真实模型已验收。
+开发回归应使用独立虚构实例、模拟模型与时间，覆盖计划独立、同刻串行、范围复用、恢复保护、刷新保存和按刊物显示状态。不要在真实计划或业务上做覆盖实验；模拟回归不代表其他网络或真实模型可用。

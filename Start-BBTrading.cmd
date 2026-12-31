@@ -1,5 +1,5 @@
 @echo off
-echo 请使用正式实例或隔离测试入口。
-echo 正式：H:\Engineering\BBTrading\production\启动BBTrading.cmd
-echo 测试：H:\Engineering\BBTrading\test-environment\启动测试.cmd
+echo Windows 用户请下载发行包并运行包内的启动公开版.cmd。
+echo Docker 安装请阅读 docs\DOCKER_QUICKSTART.md。
+echo 源码开发请阅读 docs\DEVELOPMENT.md。
 pause

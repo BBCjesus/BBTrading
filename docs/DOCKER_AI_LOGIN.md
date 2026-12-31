@@ -1,6 +1,6 @@
 # Docker AI 订阅登录
 
-以下使用项目名 bbtrading。登录仅由部署者在自己的终端完成，不提供网页终端，不上传账号到本项目。先构建 subscriptions 目标。管理入口与 API 使用相同 UID、HOME、CODEX_HOME 和 CLAUDE_CONFIG_DIR；直接 `docker compose exec app codex` 可能使用不同目录，统一使用下面的入口。
+以下使用项目名 bbtrading。登录仅由部署者在自己的终端完成，不提供网页终端，不上传账号到本项目。已发布的完整镜像包含订阅CLI，无需先构建；仅API的自建镜像不包含订阅工具。管理入口与 API 使用相同 UID、HOME、CODEX_HOME 和 CLAUDE_CONFIG_DIR；直接 `docker compose exec app codex` 可能使用不同目录，统一使用下面的入口。
 
 管理入口与实际调用共用环境白名单：API key、其他服务凭据及Node注入变量不进入订阅CLI。自托管下三家HOME分别为 /state/agents/codex、claude、codebuddy，XDG配置/缓存/数据/状态也分别归入对应目录；Codex的CODEX_HOME和Claude的CLAUDE_CONFIG_DIR与各自HOME相同。不要混用直接CLI命令登录到容器默认HOME。
 
@@ -39,4 +39,4 @@ docker compose -p bbtrading exec app node backend/src/container.ts agent codebud
 
 页面探针仅执行版本/能力和 initialize 状态查询；只返回状态，不显示原始账号或 token。环境里的 CODEBUDDY_API_KEY/AUTH_TOKEN 不作为订阅登录旁路。官方：[快速入门](https://www.codebuddy.cn/docs/cli/quickstart)、[开发容器](https://www.codebuddy.cn/docs/cli/devcontainer)。
 
-三家均不共享其他服务密钥；Claude、WorkBuddy 使用各自默认模型。实际模型调用、扣费、受控工具和取消行为尚待明确授权后验收。登录态不进入应用业务导出；不要发布包含 agents 卷的镜像或归档。
+三家均不共享其他服务密钥；Claude、WorkBuddy 使用各自默认模型。实际登录、模型调用、扣费、受控工具和取消行为需在自己的部署环境确认，连接测试可能消耗额度。登录态不进入应用业务导出；不要发布包含 agents 卷的镜像或归档。

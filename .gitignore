@@ -1,4 +1,5 @@
 # Local private state and generated environments are never source.
+# Includes maintainer context, handoffs, evidence and original private documents.
 .local/
 .runtime/
 .venv/

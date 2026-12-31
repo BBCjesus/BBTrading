@@ -58,7 +58,7 @@ Docker 版面向 Linux x64 主机，普通用户拉取预构建镜像即可启�
 
 安装前需准备 Docker Engine、Compose v2 或以上，确认 `docker version` 和 `docker compose version` 可运行。宿主机无需另装 Node.js 或 Python。部署主机需要能访问镜像下载地址，使用行情、资讯与 AI 时还需访问各自的数据或模型服务。
 
-1. 建立独立安装目录，将[镜像部署配置](docker/compose.release.yaml)保存为该目录内的 `compose.yaml`。无需下载整份源码。
+1. 建立独立安装目录，将[镜像部署配置原文件](https://raw.githubusercontent.com/BBCjesus/BBTrading/v1.0.0/docker/compose.release.yaml)保存为该目录内的 `compose.yaml`。无需下载整份源码，勿将 GitHub 网页另存为 HTML。
 2. 在该目录的终端执行：
 
    ```sh
@@ -120,7 +120,7 @@ docs/         使用与开发文档
 
 当前公开版版本为 **1.0.0**。Windows 程序包与校验文件已发布，见 [v1.0.0 下载与发行说明](https://github.com/BBCjesus/BBTrading/releases/tag/v1.0.0)；Docker 公开镜像 `1.0.0-20261231` 已发布至 GHCR，安装步骤见[Docker 安装](#docker-安装)。
 
-版本变化见 [CHANGELOG.md](CHANGELOG.md)。Windows 包内的 `package-manifest.json` 记录源码提交、未提交改动标记与载荷摘要，压缩包旁的 `.sha256` 文件可用于核对下载完整性。
+版本变化见 [CHANGELOG.md](CHANGELOG.md)，两种载荷的来源与摘要见[发行清单](docs/RELEASE_MANIFEST.md)。Windows 包内的 `package-manifest.json` 记录源码提交、未提交改动标记与载荷摘要，压缩包旁的 `.sha256` 文件可用于核对下载完整性。
 
 ## 许可与联系
 
@@ -136,6 +136,7 @@ BBTrading 公开版采用分范围许可，属于**源码公开、限制商用**
 | 第三方及复用说明 | [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) |
 
 - 网站：[www.bbchaos.com](https://www.bbchaos.com)
+- 问题与建议：[GitHub Issues](https://github.com/BBCjesus/BBTrading/issues)，提交前可查看[反馈与常见问题](docs/SUPPORT.md)
 - 邮箱：bbchaos@yeah.net
 
 反馈问题时请提供版本、使用方式、复现步骤和错误提示，截图前遮盖密钥、登录凭据与私人业务数据。
