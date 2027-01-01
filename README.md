@@ -162,3 +162,11 @@ BBTrading 公开版采用分范围许可，属于**源码公开、限制商用**
 - 邮箱：bbchaos@yeah.net
 
 反馈问题时请提供版本、使用方式、复现步骤和错误提示，截图前遮盖密钥、登录凭据与私人业务数据。
+
+## 球球了 🥺
+
+每一粒米都将成为我射向美国经济的子弹 🔫💥
+
+| 微信 | 支付宝 | 币安 |
+| :---: | :---: | :---: |
+| <img src="docs/assets/support/wechat-appreciation.jpg" alt="微信赞赏码" width="240"> | <img src="docs/assets/support/alipay-receive.jpg" alt="支付宝收款码" width="240"> | <img src="docs/assets/support/binance-pay.png" alt="币安收款码" width="240"> |
