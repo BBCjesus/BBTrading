@@ -24,7 +24,7 @@ BBTrading版本或下载包名称：
 
 | 问题 | 处理方向 |
 | --- | --- |
-| 找不到Windows程序包 | 从 [Releases](https://github.com/BBCjesus/BBTrading/releases/tag/v1.0.0) 下载指定ZIP，Source code不是便携包 |
+| 找不到Windows程序包 | 从 [Releases](https://github.com/BBCjesus/BBTrading/releases/tag/v1.0.1) 下载指定ZIP，Source code不是便携包 |
 | 下载镜像失败 | 核对Linux amd64、网络与Docker访问GHCR能力；普通拉取无需GitHub Token，见 [Docker安装](DOCKER_QUICKSTART.md) |
 | Docker已启动但其他设备打不开 | 默认只监听部署主机本机；另一台设备的localhost指向它自身，见 [网络说明](DOCKER_NETWORK.md) |
 | 关闭网页后程序仍运行 | Windows使用停止入口，Docker停止对应Compose项目 |

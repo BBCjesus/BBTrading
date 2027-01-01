@@ -1,23 +1,31 @@
-# 公开版 1.0.0 发行清单
+# 公开版 1.0.1 发行清单
 
-正式发行：[v1.0.0](https://github.com/BBCjesus/BBTrading/releases/tag/v1.0.0)。源码标签指向 `60172768a85dabd2aee6f75da8d91a4b2640d549`；后续文档修改不代表已重新构建下列载荷。
+正式发行：[v1.0.1](https://github.com/BBCjesus/BBTrading/releases/tag/v1.0.1)。本次修复股票代码、名称与拼音搜索的数据源兼容问题，并补充 Docker 访问方式及私有访问链接说明。
+
+Windows 包和 Docker 修复层的业务源码来自 `069893963fc859aa71171ce3705cd50ce87e4814`；发行标签还包含下载地址、镜像摘要等发行元数据更新，不将这些后续文档提交反写为载荷来源。
 
 ## Windows 11 x64
 
-- 程序包：[BBTrading-public-win11-x64-20261230-115017.zip](https://github.com/BBCjesus/BBTrading/releases/download/v1.0.0/BBTrading-public-win11-x64-20261230-115017.zip)。
-- 校验文件：[同名.zip.sha256](https://github.com/BBCjesus/BBTrading/releases/download/v1.0.0/BBTrading-public-win11-x64-20261230-115017.zip.sha256)。
-- 文件大小：176852430字节。
-- SHA256：`b37bbe9687e261a23f2dd9a902199b327588142ce2b190ec1275ed2768bbbefa`。
-- 原包来源：`9b37658533c422d4ff4786b4f7be4ce925f8396e`，以包内 `package-manifest.json` 为准，不将后续源码或文档提交反写成原包来源。
+- 程序包：[BBTrading-public-win11-x64-20270101-093622.zip](https://github.com/BBCjesus/BBTrading/releases/download/v1.0.1/BBTrading-public-win11-x64-20270101-093622.zip)。
+- 校验文件：[同名.zip.sha256](https://github.com/BBCjesus/BBTrading/releases/download/v1.0.1/BBTrading-public-win11-x64-20270101-093622.zip.sha256)。
+- 文件大小：176851248字节。
+- SHA256：`a038a6edbd176715f435460422164883fa2eb86f912cf6d6a74a546085cd6761`。
+- 来源与内容：以包内 `package-manifest.json` 为准，未包含未提交改动；复用 Node 24.14.1、Python 3.12.15 和原锁定依赖。
 
-已核对载荷清单、独立目录解压启停、默认设置及匿名完整下载摘要。其他设备、网络和真实模型使用依实际环境验证。安装见 [Windows说明](WINDOWS_PUBLIC_TEST.md)。
+已核对载荷清单、独立目录解压启停、默认设置及实际股票搜索。其他设备、网络和真实模型使用依实际环境验证。安装见 [Windows说明](WINDOWS_PUBLIC_TEST.md)。
 
 ## Docker Linux amd64
 
-- 镜像：`ghcr.io/bbcjesus/bbtrading:1.0.0-20261231`。
-- 摘要：`sha256:ebbe64dcc85485004e1c9d4b7d404633f367c0a62a22316d3e6a36ec1a2a1331`。
-- 配置：[v1.0.0 发行 Compose 原文件](https://raw.githubusercontent.com/BBCjesus/BBTrading/v1.0.0/docker/compose.release.yaml)，保存为 `compose.yaml`。
+- 镜像：`ghcr.io/bbcjesus/bbtrading:1.0.1-20270101`。
+- 摘要：`sha256:c8020caf023e973d737b218d5cdbbfce011f96b0264d22290fd9c85577a372ff`。
+- 配置：[v1.0.1 发行 Compose 原文件](https://raw.githubusercontent.com/BBCjesus/BBTrading/v1.0.1/docker/compose.release.yaml)，保存为 `compose.yaml`。
 
-与Windows共用公开版业务源码，另包含容器入口与构建/初始化修复。支持匿名拉取，已检查WSL Ubuntu/Linux x64下构建、独立卷启停、默认设置、模拟出刊及重启持久化；匿名拉取验证复用过已有层缓存，不代表其他网络完整下载速度。真实订阅登录与模型、其他宿主和远程代理仍需部署者验证。
+与 Windows 共用股票搜索修复。本版基于原镜像摘要 `sha256:ebbe64dcc85485004e1c9d4b7d404633f367c0a62a22316d3e6a36ec1a2a1331` 复用锁定运行时，更新搜索源码、版本元数据与前端构建产物，不升级依赖。
+
+支持匿名拉取，已检查独立卷启停、默认设置、通过 HTTP 调用实际搜索及重启持久化；匿名拉取验证复用过已有层缓存，不代表其他网络完整下载速度。真实订阅登录与模型、其他宿主和远程代理仍需部署者验证。
+
+## 历史发行
+
+[v1.0.0](https://github.com/BBCjesus/BBTrading/releases/tag/v1.0.0) 的原 Windows 包和镜像保持不变；它们不包含本次搜索修复。
 
 源码归档不含Windows便携运行环境。浏览器数据、实例业务、配置和登录状态不属于发行载荷，更新与备份见 [发布说明](DEPLOYMENT.md)。

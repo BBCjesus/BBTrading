@@ -2,7 +2,7 @@
 # Publication status and installation instructions: ../README.md
 services:
   app:
-    image: ghcr.io/bbcjesus/bbtrading:1.0.0-20261231@sha256:ebbe64dcc85485004e1c9d4b7d404633f367c0a62a22316d3e6a36ec1a2a1331
+    image: ghcr.io/bbcjesus/bbtrading:1.0.1-20270101@sha256:c8020caf023e973d737b218d5cdbbfce011f96b0264d22290fd9c85577a372ff
     platform: linux/amd64
     init: true
     user: "1000:1000"
