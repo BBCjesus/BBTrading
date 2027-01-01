@@ -671,10 +671,22 @@ _MKT_SUFFIX = {105: "O", 106: "N", 107: "A"}
 
 
 def suggest_rows(keyword: str, count: int = 10) -> list[dict]:
-    """东财搜索框同款联想接口(支持代码 / 中文名 / 拼音首字母),原样返回各行:
-    Code / Name / MktNum / SecurityTypeName / Classify / PinYin。不做市场过滤,由调用方按需筛。"""
-    d = em_json("https://searchapi.eastmoney.com/api/suggest/get", params={"input": keyword, "type": 14, "token": "D43BF722C8E33BDC906FB84D85E326E8", "count": count}, timeout=10)
-    return [it for it in (d.get("QuotationCodeTable") or {}).get("Data") or [] if isinstance(it, dict)]
+    """东财官方股票联想代码表，支持代码 / 中文名 / 拼音首字母。
+    新接口字段转换成调用方沿用的 Code / Name / MktNum / SecurityTypeName / PinYin；市场过滤仍由调用方完成。
+    """
+    d = em_json("https://search-codetable.eastmoney.com/codetable/search/web", params={
+        "client": "web", "clientType": "webSuggest", "clientVersion": "lastest",
+        "keyword": keyword, "pageIndex": 1, "pageSize": count,
+    }, timeout=10)
+    if not isinstance(d, dict) or d.get("code") not in (0, "0") or not isinstance(d.get("result"), list):
+        raise ValueError("东财股票搜索返回结构异常")
+    rows = []
+    for it in d["result"]:
+        if not isinstance(it, dict) or not all(k in it for k in ("code", "shortName", "market", "securityTypeName")):
+            raise ValueError("东财股票搜索候选结构异常")
+        rows.append({"Code": it["code"], "Name": it["shortName"], "MktNum": str(it["market"]),
+                     "SecurityTypeName": it["securityTypeName"], "PinYin": it.get("pinyin", "")})
+    return rows
 
 
 def stock_search(keyword: str, count: int = 10) -> list[dict]:

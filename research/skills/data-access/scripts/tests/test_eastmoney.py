@@ -7,10 +7,70 @@ from pathlib import Path
 import subprocess
 import sys
 import time
+import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from sources import eastmoney  # noqa: E402
+
+
+@pytest.mark.parametrize("payload", [
+    {"bizCode": "", "code": 0, "result": {"passportWeb": []}},
+    {"code": 1, "msg": "unavailable", "result": []},
+    {"code": 0},
+    {"code": 0, "result": [None]},
+    {"code": 0, "result": [{"code": "300750"}]},
+])
+def test_suggest_rejects_wrong_search_responses(monkeypatch, payload):
+    monkeypatch.setattr(eastmoney, "em_json", lambda *_a, **_k: payload)
+    with pytest.raises(ValueError):
+        eastmoney.suggest_rows("ndsd")
+
+
+@pytest.mark.parametrize("success_code", [0, "0"])
+def test_suggest_uses_official_codetable_and_preserves_row_contract(monkeypatch, success_code):
+    calls = []
+    rows = [
+        {"code": "300750", "shortName": "宁德时代", "market": 0, "securityTypeName": "深A", "pinyin": "NDSD"},
+        {"code": "03750", "shortName": "宁德时代", "market": 116, "securityTypeName": "港股", "pinyin": "NDSD"},
+        {"code": "BRK_B", "shortName": "伯克希尔-B", "market": 106, "securityTypeName": "美股", "pinyin": "BKXE"},
+    ]
+    def fake(url, **kw):
+        calls.append((url, kw))
+        return {"code": success_code, "result": rows}
+    monkeypatch.setattr(eastmoney, "em_json", fake)
+    out = eastmoney.suggest_rows("ndsd", 20)
+    assert calls[0][0] == "https://search-codetable.eastmoney.com/codetable/search/web"
+    assert calls[0][1]["params"] == {
+        "client": "web", "clientType": "webSuggest", "clientVersion": "lastest",
+        "keyword": "ndsd", "pageIndex": 1, "pageSize": 20,
+    }
+    assert out == [
+        {"Code": r["code"], "Name": r["shortName"], "MktNum": str(r["market"]),
+         "SecurityTypeName": r["securityTypeName"], "PinYin": r["pinyin"]}
+        for r in rows
+    ]
+    monkeypatch.setattr(eastmoney, "em_json", lambda *_a, **_k: {"code": 0, "result": []})
+    assert eastmoney.suggest_rows("not-a-symbol") == []
+
+
+def test_codetable_search_keeps_direct_request_policy(monkeypatch):
+    import common
+    calls = []
+    class Session:
+        def get(self, url, **kw):
+            calls.append((url, kw))
+            return "response"
+    trust = []
+    def session(trust_env):
+        trust.append(trust_env)
+        return Session()
+    monkeypatch.setattr(common, "_em_session", session)
+    monkeypatch.setattr(common, "_em_serial", lambda fn: fn())
+    url = "https://search-codetable.eastmoney.com/codetable/search/web"
+    assert common.em_get(url, params={"keyword": "ndsd"}) == "response"
+    assert trust == [False]
+    assert calls[0][1]["params"] == {"keyword": "ndsd"}
 
 
 def test_global_symbol_resolution_falls_back_when_search_returns_no_quotes(monkeypatch):

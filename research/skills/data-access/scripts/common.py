@@ -191,7 +191,7 @@ def em_get(url: str, params: Optional[dict] = None, headers: Optional[dict] = No
     from urllib.parse import urlsplit
 
     # The public stock selector is a basic domestic feature: never inherit proxies.
-    if urlsplit(url).hostname == 'searchapi.eastmoney.com':
+    if urlsplit(url).hostname in ('searchapi.eastmoney.com', 'search-codetable.eastmoney.com'):
         return _em_serial(lambda: _em_session(False).get(url, params=params, headers=headers, timeout=timeout))
 
     try:

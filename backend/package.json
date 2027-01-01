@@ -1,6 +1,6 @@
 {
   "name": "bbtrading-backend",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "BBTrading 本机研究服务",
   "type": "module",
