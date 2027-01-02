@@ -2,7 +2,7 @@
 
 ## 支持范围
 
-需要 Linux x64（amd64）、Docker Engine、Compose v2或以上及可访问GitHub/GHCR的网络。已发布完整镜像 `ghcr.io/bbcjesus/bbtrading:1.0.1-20270101`，支持匿名拉取，无需GitHub账号或Token。宿主无需Node.js、Python或源码构建。
+需要 Linux x64（amd64）、Docker Engine、Compose v2或以上及可访问GitHub/GHCR的网络。已发布完整镜像 `ghcr.io/bbcjesus/bbtrading:1.0.1`，支持匿名拉取，无需GitHub账号或Token。宿主无需Node.js、Python或源码构建。
 
 固定摘要为 `sha256:c8020caf023e973d737b218d5cdbbfce011f96b0264d22290fd9c85577a372ff`，发行配置同时锁定标签与摘要。ARM架构不在当前支持范围，更多载荷信息见 [发行清单](RELEASE_MANIFEST.md)。
 
@@ -46,7 +46,7 @@ bash ~/bbtrading/manage.sh logs
 
 ## 手动安装与启动
 
-1. 建立新的独立安装目录，下载 [发行版 Compose 配置](https://raw.githubusercontent.com/BBCjesus/BBTrading/v1.0.1/docker/compose.release.yaml)，保存为 `compose.yaml`。不要将GitHub网页另存成HTML；文件应以 `services:` 配置开头（注释除外）。
+1. 建立新的独立安装目录，下载 [发行版 Compose 配置](https://github.com/BBCjesus/BBTrading/releases/download/v1.0.1/compose.release-1.0.1.yaml)，保存为 `compose.yaml`。不要将GitHub网页另存成HTML；文件应以 `services:` 配置开头（注释除外）。
 2. 在该目录执行：
 
    ```sh

@@ -30,16 +30,16 @@ BBTrading 公开版面向希望自己整理市场资料、记录研究判断的�
 
 | 方式 | 环境要求 | 当前状态与说明 |
 | --- | --- | --- |
-| Windows 便携包 | Windows 11 x64、浏览器；包内自带 Node.js 和 Python | [下载 1.0.1 发行包](https://github.com/BBCjesus/BBTrading/releases/download/v1.0.1/BBTrading-public-win11-x64-20270101-093622.zip)，已完成本机解压启停验证 |
+| Windows 便携包 | Windows 11 x64、浏览器；包内自带 Node.js 和 Python | [下载 1.0.1 发行包](https://github.com/BBCjesus/BBTrading/releases/download/v1.0.1/BBTrading-1.0.1-Windows-x64.zip)，已完成本机解压启停验证 |
 | Docker 部署 | Linux x64、Docker Engine 和 Compose v2 或以上；安装向导另需 Bash 和 Git | GHCR 公开镜像支持匿名拉取；可用向导首次安装，也可手动配置。见 [Docker 安装](#docker-安装) |
 
 行情、资讯获取和在线 AI 调用需要网络。模型 API 或订阅 CLI 的账号、密钥及费用由用户自行管理。
 
 ### Windows 解压与启动
 
-下载 [Windows 程序包](https://github.com/BBCjesus/BBTrading/releases/download/v1.0.1/BBTrading-public-win11-x64-20270101-093622.zip)与 [SHA256 校验文件](https://github.com/BBCjesus/BBTrading/releases/download/v1.0.1/BBTrading-public-win11-x64-20270101-093622.zip.sha256)，发行说明见 [v1.0.1](https://github.com/BBCjesus/BBTrading/releases/tag/v1.0.1)。取得完整程序包后，按以下步骤使用。
+下载 [Windows 程序包](https://github.com/BBCjesus/BBTrading/releases/download/v1.0.1/BBTrading-1.0.1-Windows-x64.zip)与 [SHA256 校验文件](https://github.com/BBCjesus/BBTrading/releases/download/v1.0.1/BBTrading-1.0.1-Windows-x64.zip.sha256)，发行说明见 [v1.0.1](https://github.com/BBCjesus/BBTrading/releases/tag/v1.0.1)。取得完整程序包后，按以下步骤使用。
 
-1. 确认下载的是 **BBTrading-public-win11-x64-日期时间.zip** 程序包，内含 `runtime`、`scripts` 和启动文件。GitHub 的 **Code → Download ZIP** 或 **Source code** 归档仅包含源码，需要另行准备运行环境和构建产物。
+1. 确认下载的是 **BBTrading-版本-Windows-x64.zip** 程序包，内含 `runtime`、`scripts` 和启动文件。GitHub 的 **Code → Download ZIP** 或 **Source code** 归档仅包含源码，需要另行准备运行环境和构建产物。
 2. 右键 ZIP，选择“全部解压缩”，放到一个新的可写目录。进入解压后的程序文件夹，双击 **启动公开版.cmd**。
 3. 等待启动提示完成，浏览器会自动打开。也可访问 <http://127.0.0.1:35931>，使用期间保持启动窗口打开。
 4. 首次进入可先查看行情、添加自选，或进入“投研”新建决策卡。完整操作说明在“设置 → 帮助”。
@@ -54,7 +54,7 @@ BBTrading 公开版面向希望自己整理市场资料、记录研究判断的�
 
 Docker 版面向 Linux x64 主机，普通用户拉取预构建镜像即可启动。已完成 WSL Ubuntu 下的镜像构建、隔离容器启停和模拟出刊验证；真实订阅登录与真实模型调用仍待验收。
 
-公开镜像 `ghcr.io/bbcjesus/bbtrading:1.0.1-20270101` 已发布，支持匿名拉取，无需 GitHub Token 或登录 GHCR。
+公开镜像 `ghcr.io/bbcjesus/bbtrading:1.0.1` 已发布，支持匿名拉取，无需 GitHub Token 或登录 GHCR。
 
 安装前需准备 Docker Engine、Compose v2 或以上，确认 `docker version` 和 `docker compose version` 可运行。宿主机无需另装 Node.js 或 Python。部署主机需要能访问镜像下载地址，使用行情、资讯与 AI 时还需访问各自的数据或模型服务。
 
@@ -104,7 +104,7 @@ bash ~/bbtrading/manage.sh start
 
 不使用向导时，也可手动安装：
 
-1. 建立独立安装目录，将[镜像部署配置原文件](https://raw.githubusercontent.com/BBCjesus/BBTrading/v1.0.1/docker/compose.release.yaml)保存为该目录内的 `compose.yaml`。此方式无需下载整份源码，勿将 GitHub 网页另存为 HTML。
+1. 建立独立安装目录，将[镜像部署配置原文件](https://github.com/BBCjesus/BBTrading/releases/download/v1.0.1/compose.release-1.0.1.yaml)保存为该目录内的 `compose.yaml`。此方式无需下载整份源码，勿将 GitHub 网页另存为 HTML。
 2. 在该目录的终端执行：
 
    ```sh
@@ -164,7 +164,7 @@ docs/         使用与开发文档
 
 ## 更新与下载
 
-当前公开版版本为 **1.0.1**。Windows 程序包与校验文件已发布，见 [v1.0.1 下载与发行说明](https://github.com/BBCjesus/BBTrading/releases/tag/v1.0.1)；Docker 公开镜像 `1.0.1-20270101` 已发布至 GHCR，安装步骤见[Docker 安装](#docker-安装)。
+当前公开版版本为 **1.0.1**。Windows 程序包与校验文件已发布，见 [v1.0.1 下载与发行说明](https://github.com/BBCjesus/BBTrading/releases/tag/v1.0.1)；Docker 公开镜像 `1.0.1` 已发布至 GHCR，安装步骤见[Docker 安装](#docker-安装)。
 
 版本变化见 [CHANGELOG.md](CHANGELOG.md)，两种载荷的来源与摘要见[发行清单](docs/RELEASE_MANIFEST.md)。Windows 包内的 `package-manifest.json` 记录源码提交、未提交改动标记与载荷摘要，压缩包旁的 `.sha256` 文件可用于核对下载完整性。
 

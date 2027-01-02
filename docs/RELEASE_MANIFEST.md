@@ -6,19 +6,23 @@ Windows 包和 Docker 修复层的业务源码来自 `069893963fc859aa71171ce370
 
 ## Windows 11 x64
 
-- 程序包：[BBTrading-public-win11-x64-20270101-093622.zip](https://github.com/BBCjesus/BBTrading/releases/download/v1.0.1/BBTrading-public-win11-x64-20270101-093622.zip)。
-- 校验文件：[同名.zip.sha256](https://github.com/BBCjesus/BBTrading/releases/download/v1.0.1/BBTrading-public-win11-x64-20270101-093622.zip.sha256)。
+- 程序包：[BBTrading-1.0.1-Windows-x64.zip](https://github.com/BBCjesus/BBTrading/releases/download/v1.0.1/BBTrading-1.0.1-Windows-x64.zip)。
+- 校验文件：[同名.zip.sha256](https://github.com/BBCjesus/BBTrading/releases/download/v1.0.1/BBTrading-1.0.1-Windows-x64.zip.sha256)。
 - 文件大小：176851248字节。
 - SHA256：`a038a6edbd176715f435460422164883fa2eb86f912cf6d6a74a546085cd6761`。
 - 来源与内容：以包内 `package-manifest.json` 为准，未包含未提交改动；复用 Node 24.14.1、Python 3.12.15 和原锁定依赖。
+
+本次统一文件命名仅调整 ZIP 外部文件名，内容、大小、SHA256 及包内来源记录不变；已下载的原时间戳文件可直接改名。校验文件中的 ZIP 名称同步更新。
 
 已核对载荷清单、独立目录解压启停、默认设置及实际股票搜索。其他设备、网络和真实模型使用依实际环境验证。安装见 [Windows说明](WINDOWS_PUBLIC_TEST.md)。
 
 ## Docker Linux amd64
 
-- 镜像：`ghcr.io/bbcjesus/bbtrading:1.0.1-20270101`。
+- 镜像：`ghcr.io/bbcjesus/bbtrading:1.0.1`。
 - 摘要：`sha256:c8020caf023e973d737b218d5cdbbfce011f96b0264d22290fd9c85577a372ff`。
-- 配置：[v1.0.1 发行 Compose 原文件](https://raw.githubusercontent.com/BBCjesus/BBTrading/v1.0.1/docker/compose.release.yaml)，保存为 `compose.yaml`。
+- 配置：[v1.0.1 发行 Compose 原文件](https://github.com/BBCjesus/BBTrading/releases/download/v1.0.1/compose.release-1.0.1.yaml)，保存为 `compose.yaml`。
+
+`1.0.1` 与原日期标签 `1.0.1-20270101` 指向同一镜像摘要；原标签保留，已有实例无需因本次命名调整重新部署。
 
 与 Windows 共用股票搜索修复。本版基于原镜像摘要 `sha256:ebbe64dcc85485004e1c9d4b7d404633f367c0a62a22316d3e6a36ec1a2a1331` 复用锁定运行时，更新搜索源码、版本元数据与前端构建产物，不升级依赖。
 

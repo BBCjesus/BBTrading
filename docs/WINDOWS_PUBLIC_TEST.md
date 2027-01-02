@@ -2,7 +2,7 @@
 
 ## 下载与支持范围
 
-适用 Windows 11 x64（Intel/AMD 64位）。从 [v1.0.1 发行页](https://github.com/BBCjesus/BBTrading/releases/tag/v1.0.1) 下载 `BBTrading-public-win11-x64-日期时间.zip` 程序包和同名 `.zip.sha256` 文件。包内自带 Node.js、Python 及匹配依赖，无需另装开发环境或修改系统PATH，不需要管理员权限。
+适用 Windows 11 x64（Intel/AMD 64位）。从 [v1.0.1 发行页](https://github.com/BBCjesus/BBTrading/releases/tag/v1.0.1) 下载 `BBTrading-版本-Windows-x64.zip` 程序包和同名 `.zip.sha256` 文件。包内自带 Node.js、Python 及匹配依赖，无需另装开发环境或修改系统PATH，不需要管理员权限。
 
 GitHub 自动生成的 Source code 归档只有源码，不是便携程序包。Windows ARM64、macOS 和其他平台不在此包支持范围内；Docker见 [独立安装说明](DOCKER_QUICKSTART.md)。来源与摘要见 [发行清单](RELEASE_MANIFEST.md)。
 
@@ -37,7 +37,7 @@ GitHub 自动生成的 Source code 归档只有源码，不是便携程序包。
 可在下载目录使用PowerShell计算摘要：
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\BBTrading-public-win11-x64-*.zip
+Get-FileHash -Algorithm SHA256 .\BBTrading-*-Windows-x64.zip
 ```
 
 将结果与同名 `.sha256` 文件或发行页比较。包内 `package-manifest.json` 记录源码来源、未提交标记和载荷摘要；当前源码不代表原包被重新构建。

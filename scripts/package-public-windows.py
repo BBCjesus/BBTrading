@@ -87,7 +87,8 @@ def build(args):
         raise RuntimeError('Builder and bundled Python must have the same version')
     if node_license.stat().st_size < 10000 or 'Node.js' not in node_license.read_text(encoding='utf-8'):
         raise RuntimeError('Missing complete Node runtime license')
-    tag = 'BBTrading-public-win11-x64-' + datetime.now().strftime('%Y%m%d-%H%M%S')
+    version = json.loads((ROOT / 'frontend/package.json').read_text(encoding='utf-8'))['version']
+    tag = f'BBTrading-{version}-Windows-x64'
     stage = output / tag
     stage.mkdir(parents=True, exist_ok=False)
     names = subprocess.check_output(['git', 'ls-files', '-z', '--cached', '--others', '--exclude-standard'], cwd=ROOT).decode('utf-8').split('\0')

@@ -1,5 +1,11 @@
 # BBTrading 变更记录
 
+## 2027-01-02 · 1.0.1 发行命名统一
+
+- Windows 包统一为 `BBTrading-1.0.1-Windows-x64.zip`，仅修改外部文件名，载荷与 SHA256 不变；校验文件同步更新包名。
+- Docker 增加规范标签 `ghcr.io/bbcjesus/bbtrading:1.0.1`，与原日期标签指向同一摘要，原标签保留兼容。
+- 同步下载入口、发行说明、版本化 Compose 附件和后续 Windows 打包命名规则。
+
 ## 2026-12-31 · Docker 首次安装向导
 
 - 新增 `bash install.sh`，引导选择新安装目录、访问方式与端口，拉取固定摘要的公开镜像后启动并检查健康。
